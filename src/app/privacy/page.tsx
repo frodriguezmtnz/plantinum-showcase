@@ -1,4 +1,3 @@
-
 import { type Metadata } from 'next';
 
 export const metadata: Metadata = {
@@ -6,50 +5,141 @@ export const metadata: Metadata = {
   alternates: { canonical: '/privacy' },
 };
 
+const CONTACT_EMAIL = 'myplatinumshowcase@gmail.com';
+
 export default function PrivacyPage() {
   return (
     <div className="container max-w-3xl py-8 md:py-12">
       <div className="mx-auto">
         <h1 className="text-4xl font-bold font-headline mb-8">Privacy Policy</h1>
-        <p className="text-lg text-muted-foreground">
-          Last updated: September 30, 2026
+        <p className="text-lg text-muted-foreground">Last updated: December 11, 2026</p>
+
+        <p className="italic text-muted-foreground mt-4">
+          Platinum Showcase is an independent, fan-made project and is not affiliated with, endorsed by, or
+          sponsored by Sony Interactive Entertainment.
         </p>
 
-        <p className="italic text-muted-foreground mt-4">Platinum Showcase is an independent, fan-made project and is not affiliated with, endorsed by, or sponsored by Sony Interactive Entertainment.</p>
+        <p>
+          This Privacy Policy explains what personal data we collect, why we collect it, how long we keep it,
+          and the rights you have over it when you use Platinum Showcase (the &ldquo;Service&rdquo;).
+        </p>
 
-        <p>This page informs you of our policies regarding the collection, use, and disclosure of personal data when you use our Service and the choices you have associated with that data.</p>
-        
-        <h2 className="text-2xl font-bold font-headline mt-12 mb-4">Information Collection and Use</h2>
-        <p>We collect several different types of information for various purposes to provide and improve our Service to you.</p>
+        <h2 className="text-2xl font-bold font-headline mt-12 mb-4">1. Data controller</h2>
+        <p>
+          The Service is operated by <strong>My Platinum Showcase</strong>, reachable at{' '}
+          <a className="underline" href={`mailto:${CONTACT_EMAIL}`}>
+            {CONTACT_EMAIL}
+          </a>
+          . For any question about this policy or the treatment of your data, contact us at that address.
+        </p>
 
-        <h3 className="text-xl font-bold font-headline mt-8 mb-2">Personal Data</h3>
-        <p>While using our Service, we may ask you to provide us with certain personally identifiable information that can be used to contact or identify you ("Personal Data"). Personally identifiable information may include, but is not limited to:</p>
+        <h2 className="text-2xl font-bold font-headline mt-12 mb-4">2. Data we collect</h2>
         <ul className="list-disc pl-5 space-y-2">
-            <li>Email address</li>
-            <li>Username</li>
-            <li>Cookies and Usage Data</li>
+          <li>
+            <strong>Account data</strong>: your email address, username, and a hashed password (the password
+            itself is never stored in readable form).
+          </li>
+          <li>
+            <strong>Google sign-in data</strong> (only if you log in with Google): your name, email address and
+            profile picture as provided by Google.
+          </li>
+          <li>
+            <strong>Profile and content</strong>: your bio, avatar, profile links, and the trophy entries
+            (including their images) that you submit.
+          </li>
+          <li>
+            <strong>Two-factor authentication data</strong>: a secret key used to generate your one-time codes
+            (only if you enable 2FA).
+          </li>
+          <li>
+            <strong>Technical data</strong>: your IP address and basic request data, used for security,
+            rate limiting and to keep the Service available.
+          </li>
         </ul>
 
-        <h2 className="text-2xl font-bold font-headline mt-12 mb-4">Use of Data</h2>
-        <p>Platinum Showcase uses the collected data for various purposes:</p>
+        <h2 className="text-2xl font-bold font-headline mt-12 mb-4">3. Purposes and legal bases</h2>
         <ul className="list-disc pl-5 space-y-2">
-            <li>To provide and maintain our Service</li>
-            <li>To notify you about changes to our Service</li>
-            <li>To allow you to participate in interactive features of our Service when you choose to do so</li>
-            <li>To provide customer support</li>
-            <li>To gather analysis or valuable information so that we can improve our Service</li>
-            <li>To monitor the usage of our Service</li>
-            <li>To detect, prevent and address technical issues</li>
+          <li>
+            <strong>Providing the Service</strong> (creating your account, publishing your trophies, leaderboards,
+            notifications) &mdash; necessary for the performance of the contract with you.
+          </li>
+          <li>
+            <strong>Security and rate limiting</strong> (preventing abuse and fraud) &mdash; our legitimate
+            interest in keeping the Service safe.
+          </li>
+          <li>
+            <strong>Anonymised analytics</strong> (understanding how the Service is used) &mdash; our legitimate
+            interest in improving it.
+          </li>
         </ul>
 
-        <h2 className="text-2xl font-bold font-headline mt-12 mb-4">Security of Data</h2>
-        <p>The security of your data is important to us, but remember that no method of transmission over the Internet, or method of electronic storage is 100% secure. While we strive to use commercially acceptable means to protect your Personal Data, we cannot guarantee its absolute security.</p>
-        
-        <h2 className="text-2xl font-bold font-headline mt-12 mb-4">Changes to This Privacy Policy</h2>
-        <p>We may update our Privacy Policy from time to time. We will notify you of any changes by posting the new Privacy Policy on this page.</p>
+        <h2 className="text-2xl font-bold font-headline mt-12 mb-4">4. Cookies and analytics</h2>
+        <p>
+          The Service does not use tracking cookies. We measure aggregated, anonymous statistics with{' '}
+          <a className="underline" href="https://umami.is" target="_blank" rel="noopener noreferrer">
+            Umami
+          </a>
+          , a cookieless analytics tool that does not use cookies, does not collect personal data and does not
+          track you across websites. This is why no cookie consent banner is required.
+        </p>
 
-        <h2 className="text-2xl font-bold font-headline mt-12 mb-4">Contact Us</h2>
-        <p>If you have any questions about this Privacy Policy, please contact us.</p>
+        <h2 className="text-2xl font-bold font-headline mt-12 mb-4">5. How long we keep your data</h2>
+        <p>
+          We keep your account data for as long as your account exists. You can delete your account at any time
+          from your settings, which removes your personal data. Backups are kept only for a limited time for
+          operational recovery.
+        </p>
+
+        <h2 className="text-2xl font-bold font-headline mt-12 mb-4">6. Processors</h2>
+        <p>
+          We rely on the following providers to operate the Service, all bound by data processing agreements and
+          with appropriate safeguards for international transfers:
+        </p>
+        <ul className="list-disc pl-5 space-y-2">
+          <li>Vercel (hosting)</li>
+          <li>Neon (PostgreSQL database)</li>
+          <li>Backblaze B2 (image storage)</li>
+          <li>Upstash (Redis, rate limiting)</li>
+          <li>Resend (transactional email)</li>
+          <li>Google (sign-in with Google)</li>
+          <li>Umami (analytics)</li>
+        </ul>
+
+        <h2 className="text-2xl font-bold font-headline mt-12 mb-4">7. Your rights</h2>
+        <p>You have the right to:</p>
+        <ul className="list-disc pl-5 space-y-2">
+          <li>Access, rectify or erase your personal data.</li>
+          <li>Restrict or object to processing, and request data portability.</li>
+          <li>Withdraw consent at any time, where processing is based on consent.</li>
+          <li>Lodge a complaint with your local supervisory authority (in Spain, the AEPD).</li>
+        </ul>
+        <p>
+          To exercise any of these rights, contact us at{' '}
+          <a className="underline" href={`mailto:${CONTACT_EMAIL}`}>
+            {CONTACT_EMAIL}
+          </a>
+          . Most of them (including account deletion) can also be done directly from your account settings.
+        </p>
+
+        <h2 className="text-2xl font-bold font-headline mt-12 mb-4">8. Children</h2>
+        <p>
+          The Service is not directed to children under 13, and we do not knowingly collect personal data from
+          them.
+        </p>
+
+        <h2 className="text-2xl font-bold font-headline mt-12 mb-4">9. Changes to this policy</h2>
+        <p>
+          We may update this Privacy Policy from time to time. We will post any changes on this page and update
+          the &ldquo;Last updated&rdquo; date above.
+        </p>
+
+        <h2 className="text-2xl font-bold font-headline mt-12 mb-4">Contact</h2>
+        <p>
+          Questions about this policy:{' '}
+          <a className="underline" href={`mailto:${CONTACT_EMAIL}`}>
+            {CONTACT_EMAIL}
+          </a>
+        </p>
       </div>
     </div>
   );
