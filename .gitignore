@@ -71,3 +71,6 @@ dev-run*.log
 /blob-report/
 /playwright/.cache/
 /.playwright-mcp/
+
+.vercel
+.env.local
