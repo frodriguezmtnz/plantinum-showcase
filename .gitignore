@@ -74,3 +74,6 @@ dev-run*.log
 
 .vercel
 .env.local
+
+# seed images & manifest (local only, never committed)
+/images-platinos/
