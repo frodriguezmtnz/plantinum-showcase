@@ -90,6 +90,14 @@ export default async function RootLayout({
     <html lang="en" className={cn(fontBody.variable)} suppressHydrationWarning>
       <head>
         <link rel="manifest" href="/manifest.json" />
+        {process.env.NODE_ENV === 'production' && (
+          <script
+            defer
+            src="https://cloud.umami.is/script.js"
+            data-website-id="7c331103-a9a1-494d-b223-bfea8a9f4f67"
+            nonce={nonce}
+          />
+        )}
       </head>
       <body className={cn(
         "min-h-screen font-body antialiased",
