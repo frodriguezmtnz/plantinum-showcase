@@ -32,8 +32,9 @@ export function middleware(request: NextRequest) {
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
     "font-src 'self' data:",
-    // Umami Cloud (cookieless analytics) sends its beacon to its own origin.
-    "connect-src 'self' https://cloud.umami.is",
+    // Umami Cloud (cookieless analytics): the tracker is served from
+    // cloud.umami.is but posts its beacon to gateway.umami.is.
+    "connect-src 'self' https://cloud.umami.is https://gateway.umami.is",
     // Aligned with X-Frame-Options: DENY (next.config.ts): nothing may embed
     // this site, not even itself.
     "frame-ancestors 'none'",
