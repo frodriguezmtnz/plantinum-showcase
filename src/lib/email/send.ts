@@ -9,7 +9,8 @@ export type EmailKind =
   | 'email-changed'
   | 'email-change-active'
   | 'account-delete-confirm'
-  | 'account-deleted';
+  | 'account-deleted'
+  | 'new-user-notice';
 
 export interface EmailMessage {
   kind: EmailKind;

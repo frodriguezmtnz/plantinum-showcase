@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   buildModerationNotice,
+  buildNewUserNotice,
   getTelegramConfig,
   parseCallbackData,
   sendModerationNotice,
+  sendNewUserNotice,
   truncateMessage,
   type ModerationNotice,
 } from '@/lib/telegram';
@@ -335,6 +337,91 @@ describe('sendModerationNotice', () => {
     ];
     const body = JSON.parse(init.body as string);
     expect(body.text.length).toBeLessThanOrEqual(4096);
+  });
+});
+
+describe('buildNewUserNotice', () => {
+  beforeEach(configureTelegram);
+
+  it('includes the handle, provider and timestamp with a profile link', () => {
+    const { text, keyboard } = buildNewUserNotice({
+      username: 'hunter',
+      provider: 'credentials',
+      createdAt: new Date('2026-03-04T10:15:00.000Z'),
+    });
+
+    expect(text).toContain('Nuevo usuario registrado');
+    expect(text).toContain('@hunter');
+    expect(text).toContain('Email y contraseña');
+    expect(text).toContain('2026-03-04T10:15:00.000Z');
+
+    expect(keyboard.inline_keyboard.flat()).toEqual([
+      { text: '👤 Ver perfil', url: 'https://example.com/u/hunter' },
+    ]);
+  });
+
+  it('omits the link button for a local site url', () => {
+    process.env.NEXT_PUBLIC_SITE_URL = 'http://localhost:9002';
+
+    const { keyboard } = buildNewUserNotice({
+      username: 'hunter',
+      provider: 'google',
+      createdAt: new Date('2026-03-04T10:15:00.000Z'),
+    });
+
+    expect(keyboard.inline_keyboard).toEqual([]);
+  });
+});
+
+describe('sendNewUserNotice', () => {
+  beforeEach(configureTelegram);
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('posts the notice and omits reply_markup when there are no buttons', async () => {
+    process.env.NEXT_PUBLIC_SITE_URL = 'http://localhost:9002';
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ ok: true }),
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(
+      sendNewUserNotice({
+        username: 'hunter',
+        provider: 'google',
+        createdAt: new Date('2026-03-04T10:15:00.000Z'),
+      }),
+    ).resolves.toBe(true);
+
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(url).toContain('/bottoken/sendMessage');
+    const body = JSON.parse(init.body as string);
+    expect(body.chat_id).toBe('42');
+    expect(body.parse_mode).toBe('HTML');
+    expect(body.text).toContain('Google');
+    expect(body.reply_markup).toBeUndefined();
+  });
+
+  it('returns false without calling fetch when Telegram is not configured', async () => {
+    delete process.env.TELEGRAM_BOT_TOKEN;
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(
+      sendNewUserNotice({
+        username: 'hunter',
+        provider: 'credentials',
+        createdAt: new Date(),
+      }),
+    ).resolves.toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 

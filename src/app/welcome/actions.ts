@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit } from "@/lib/rate-limit";
@@ -11,6 +12,7 @@ import {
 } from "@/lib/usernames";
 import { importGoogleAvatar } from "@/lib/google-avatar";
 import { safeRelativeCallback } from "@/lib/callback-url";
+import { notifyNewUser } from "@/lib/new-user-notice";
 
 export interface WelcomeState {
   error?: string;
@@ -55,6 +57,7 @@ export async function completeOAuthProfile(
     select: {
       username: true,
       image: true,
+      createdAt: true,
       emailVerified: true,
       accounts: {
         where: { provider: "google" },
@@ -97,6 +100,16 @@ export async function completeOAuthProfile(
     }
     throw error;
   }
+
+  // Google accounts only get a handle here, so the admin notice waits until
+  // onboarding completes instead of firing with a null username.
+  after(async () => {
+    await notifyNewUser({
+      username,
+      provider: "google",
+      createdAt: user.createdAt,
+    });
+  });
 
   revalidatePath("/", "layout");
   revalidatePath(`/u/${username}`);
