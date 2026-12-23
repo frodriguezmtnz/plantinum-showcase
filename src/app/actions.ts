@@ -29,6 +29,7 @@ import { planConfig, quotaReached, nextPlan, uploadsRemaining } from "@/lib/plan
 import { platinumMetaInputSchema, reportSchema, watermarkPositionSchema } from "@/lib/schemas";
 import { buildImageHint } from "@/lib/image-hint";
 import { getModeratorAccess } from "@/lib/roles";
+import { isStaleScreening } from "@/lib/screening-recovery";
 import { getAiTriageConfig, isAiTriageConfigured, triageImageHash } from "@/lib/ai-triage";
 import {
   moderationStatusForVerdict,
@@ -120,12 +121,33 @@ export async function getPlatinumModerationStatus(id: string) {
 
   const plate = await prisma.platinum.findUnique({
     where: { id },
-    select: { userId: true, moderationStatus: true },
+    select: {
+      userId: true,
+      moderationStatus: true,
+      reviewReason: true,
+      createdAt: true,
+    },
   });
   if (!plate) return null;
   if (plate.userId !== userId) {
     const { isModerator } = await getModeratorAccess(userId);
     if (!isModerator) return null;
+  }
+  // The post-upload classifier runs in `after()`. If that task never settled,
+  // the row stays SCREENING forever; hand it to human review once stale.
+  if (
+    plate.moderationStatus === "UNDER_REVIEW" &&
+    plate.reviewReason === "SCREENING" &&
+    isStaleScreening(plate.createdAt)
+  ) {
+    await prisma.platinum.updateMany({
+      where: {
+        id,
+        moderationStatus: "UNDER_REVIEW",
+        reviewReason: "SCREENING",
+      },
+      data: { reviewReason: "SCREEN_FAILED" },
+    });
   }
   return plate.moderationStatus;
 }
