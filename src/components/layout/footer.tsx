@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Logo } from "@/components/shared/logo";
-import { KOFI_URL } from "@/lib/site";
+import { KoFiLink } from "@/components/shared/kofi-link";
 import { Heart } from "lucide-react";
 
 const footerLinks = [
@@ -22,6 +22,16 @@ export function Footer() {
           </p>
         </div>
 
+        <div className="footer-support">
+          <p className="footer-support-copy">
+            <Heart className="h-3.5 w-3.5" aria-hidden />
+            <span>No ads, no pay-to-win. Enjoying the board? The tip jar keeps the servers humming.</span>
+          </p>
+          <KoFiLink placement="footer" className="metal-frame footer-support-cta">
+            Leave a tip on Ko-fi
+          </KoFiLink>
+        </div>
+
         <nav
           className="flex flex-wrap items-center justify-center gap-x-6 gap-y-3"
           aria-label="Footer"
@@ -31,14 +41,6 @@ export function Footer() {
               {link.label}
             </Link>
           ))}
-          <a
-            href={KOFI_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="footer-link text-sm"
-          >
-            Support
-          </a>
         </nav>
 
         <p className="footer-disclaimer max-w-2xl text-xs leading-relaxed">

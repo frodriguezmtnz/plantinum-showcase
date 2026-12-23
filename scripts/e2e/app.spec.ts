@@ -75,6 +75,23 @@ test.describe('public pages', () => {
     expect(await link.evaluate((el) => getComputedStyle(el, '::after').transform)).not.toBe(underlineBefore);
   });
 
+  test('Ko-fi tip jar is reachable from pricing and the footer', async ({ page }) => {
+    await page.goto('/pricing');
+    const tipjar = page.locator('section.tipjar-panel');
+    await expect(tipjar).toBeVisible();
+    const pricingLink = tipjar.locator('a[href="https://ko-fi.com/myplatinumshowcase"]');
+    await expect(pricingLink).toHaveCount(1);
+    await expect(pricingLink).toHaveAttribute('target', '_blank');
+
+    const footerLink = page.locator(
+      'footer .footer-support a[href="https://ko-fi.com/myplatinumshowcase"]'
+    );
+    await expect(footerLink).toHaveCount(1);
+    await expect(page.locator('footer .footer-support')).toContainText(
+      /tip jar keeps the servers humming/i
+    );
+  });
+
   test('login page links to a working forgot-password page', async ({ page }) => {
     await page.goto('/login');
     await expect(
