@@ -118,7 +118,8 @@
       "fast-uri": "^3.1.9",
       "source-map-js": "^1.2.2",
       "effect": "^3.22.1",
-      "cross-spawn": "^7.1.2"
+      "cross-spawn": "^7.1.2",
+      "mysql2": "^3.25.0"
     },
     "onlyBuiltDependencies": [
       "esbuild",
