@@ -211,6 +211,102 @@
   color: hsl(211 22% 36%);
 }
 
+/* ── Platinum metal frame ───────────────────────────────────────────────
+   Slow rotating conic sheen in silver/platinum tones drawn as a border
+   ring (padding + mask-composite keeps the element's own background and
+   radius untouched). Without @property support the gradient stays static;
+   under prefers-reduced-motion it never spins. */
+@property --metal-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+.metal-frame {
+  position: relative;
+  isolation: isolate;
+}
+
+.metal-frame::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  padding: 1.5px;
+  border-radius: inherit;
+  background: conic-gradient(
+    from var(--metal-angle, 0deg),
+    hsl(210 18% 72%),
+    hsl(0 0% 100%) 18%,
+    hsl(210 28% 66%) 40%,
+    hsl(204 58% 88%) 58%,
+    hsl(0 0% 100%) 78%,
+    hsl(210 18% 72%)
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  animation: metal-spin 9s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes metal-spin {
+  to {
+    --metal-angle: 360deg;
+  }
+}
+
+/* Tip jar panel only: a slow diagonal sheen sweep under the content. */
+.tipjar-panel > * {
+  position: relative;
+  z-index: 1;
+}
+
+.tipjar-panel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    115deg,
+    transparent 38%,
+    hsl(0 0% 100% / 0.5) 49%,
+    hsl(204 60% 92% / 0.4) 52%,
+    transparent 62%
+  );
+  background-size: 260% 100%;
+  animation: tipjar-sheen 11s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes tipjar-sheen {
+  0%,
+  58% {
+    background-position: 130% 0;
+  }
+  88%,
+  100% {
+    background-position: -65% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .metal-frame::before,
+  .tipjar-panel::after {
+    animation: none;
+  }
+
+  .tipjar-panel::after {
+    display: none;
+  }
+}
+
 /* Search inputs use the app's own clear button, not the native WebKit one. */
 input[type='search']::-webkit-search-cancel-button,
 input[type='search']::-webkit-search-decoration {
@@ -1014,6 +1110,17 @@ input[type='search']::-webkit-search-decoration {
   border-color: hsl(212 25% 26%);
 }
 
+.dark .tipjar-panel::after {
+  background: linear-gradient(
+    115deg,
+    transparent 38%,
+    hsl(0 0% 100% / 0.14) 49%,
+    hsl(204 60% 80% / 0.1) 52%,
+    transparent 62%
+  );
+  background-size: 260% 100%;
+}
+
 .dark .field-mark {
   color: hsl(211 22% 70%);
 }
@@ -1215,4 +1322,77 @@ header[data-hidden]:focus-within {
 
 .footer-shell .footer-disclaimer {
   color: hsl(0 0% 98% / 0.5);
+}
+
+/* Footer support strip: visible tip-jar prompt above the compact link row. */
+.footer-support {
+  display: flex;
+  width: 100%;
+  max-width: 34rem;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  border-radius: 1rem;
+  border: 1px solid hsl(0 0% 98% / 0.1);
+  background: hsl(0 0% 100% / 0.04);
+  padding: 0.875rem 1.25rem;
+  text-align: center;
+}
+
+@media (min-width: 640px) {
+  .footer-support {
+    flex-direction: row;
+    justify-content: space-between;
+    gap: 1.5rem;
+    padding: 0.625rem 0.625rem 0.625rem 1.25rem;
+    text-align: left;
+  }
+}
+
+.footer-support-copy {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: hsl(0 0% 98% / 0.72);
+}
+
+.footer-support-copy svg {
+  flex-shrink: 0;
+  color: hsl(322 100% 68%);
+}
+
+.footer-support-cta {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.4rem;
+  border-radius: 9999px;
+  background: hsl(0 0% 98%);
+  padding: 0.5rem 1rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: hsl(0 0% 10%);
+  transition:
+    transform 0.25s var(--ease-bloom),
+    box-shadow 0.25s var(--ease-bloom);
+}
+
+.footer-shell .footer-support-cta:hover,
+.footer-shell .footer-support-cta:focus-visible {
+  color: hsl(0 0% 10%);
+  transform: translateY(-1px);
+  box-shadow: 0 0 24px -6px hsl(322 100% 70% / 0.6);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .footer-support-cta {
+    transition: none;
+  }
+
+  .footer-shell .footer-support-cta:hover,
+  .footer-shell .footer-support-cta:focus-visible {
+    transform: none;
+  }
 }

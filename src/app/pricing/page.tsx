@@ -2,8 +2,8 @@ import { type Metadata } from 'next';
 import Link from 'next/link';
 import { Check, ExternalLink, Heart, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { KoFiLink } from '@/components/shared/kofi-link';
 import { PLANS } from '@/lib/plans';
-import { KOFI_URL } from '@/lib/site';
 
 function uploadsPerMonth(limit: number): string {
   return Number.isFinite(limit)
@@ -136,7 +136,7 @@ export default function PricingPage() {
         </div>
       </section>
 
-      <section className="panel mt-8 rounded-2xl p-6 md:p-8">
+      <section className="panel metal-frame tipjar-panel mt-8 rounded-2xl p-6 md:p-8">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
             <Heart className="mt-0.5 h-5 w-5 shrink-0 text-destructive" aria-hidden />
@@ -148,10 +148,10 @@ export default function PricingPage() {
             </div>
           </div>
           <Button variant="outline" asChild>
-            <a href={KOFI_URL} target="_blank" rel="noopener noreferrer">
+            <KoFiLink placement="pricing">
               Leave a tip on Ko-fi
               <ExternalLink className="h-4 w-4" aria-hidden />
-            </a>
+            </KoFiLink>
           </Button>
         </div>
       </section>
