@@ -105,9 +105,17 @@ export default async function PlatinumDetailPage({ params }: { params: Promise<{
 
   const pageUrl = canonicalUrl(`/platinum/${platinum.id}`);
   const profileUrl = user ? canonicalUrl(`/u/${user.username}`) : undefined;
+  const siteUrl = canonicalUrl('/');
+  const organizationId = `${siteUrl}#organization`;
   const isPublic = platinum.moderationStatus === 'PUBLISHED';
 
   const graph: Record<string, unknown>[] = [
+    {
+      '@type': 'Organization',
+      '@id': organizationId,
+      name: 'Platinum Showcase',
+      url: siteUrl,
+    },
     {
       '@type': 'VideoGame',
       '@id': `${pageUrl}#game`,
@@ -115,6 +123,7 @@ export default async function PlatinumDetailPage({ params }: { params: Promise<{
       gamePlatform: platinum.platform,
       url: pageUrl,
       datePublished: platinum.platinumDate,
+      publisher: { '@id': organizationId },
     },
     {
       '@type': 'BreadcrumbList',
@@ -132,10 +141,13 @@ export default async function PlatinumDetailPage({ params }: { params: Promise<{
     graph.splice(1, 0, {
       '@type': 'ImageObject',
       '@id': `${pageUrl}#screenshot`,
+      name: `Platinum screenshot for ${platinum.gameName}`,
+      caption: `Platinum trophy screenshot for ${platinum.gameName}`,
       contentUrl: absoluteAssetUrl(displayImageUrl(platinum.imageUrl, platinum.moderationStatus)),
       url: pageUrl,
       datePublished: platinum.platinumDate,
       about: { '@id': `${pageUrl}#game` },
+      publisher: { '@id': organizationId },
       ...(user && profileUrl
         ? { author: { '@type': 'Person', name: user.username, url: profileUrl } }
         : {}),

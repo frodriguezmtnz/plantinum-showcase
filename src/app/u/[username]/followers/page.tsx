@@ -14,13 +14,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const user = await getUserByUsername(username);
 
   if (!user) {
-    return { title: 'User Not Found' };
+    return { title: 'User Not Found', robots: { index: false, follow: false } };
   }
 
   return {
     title: `${user.username}'s followers | Platinum Showcase`,
     description: `Trophy hunters following ${user.username} on Platinum Showcase.`,
     alternates: { canonical: `/u/${user.username}/followers` },
+    robots: { index: false, follow: true },
   };
 }
 

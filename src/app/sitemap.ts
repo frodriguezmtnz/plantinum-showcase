@@ -27,9 +27,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     take: 5000,
   });
 
+  // Only profiles with at least one public plate: accounts with nothing to show
+  // are thin/empty pages for search engines.
   const users = await prisma.user.findMany({
-    where: { username: { not: null } },
-    select: { username: true },
+    where: {
+      username: { not: null },
+      platinums: { some: { moderationStatus: "PUBLISHED" } },
+    },
+    select: { username: true, createdAt: true, usernameChangedAt: true },
+    orderBy: { createdAt: "desc" },
     take: 5000,
   });
 
@@ -39,13 +45,18 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: route.changeFrequency,
       priority: route.priority,
     })),
-    ...users
-      .filter((user): user is { username: string } => Boolean(user.username))
-      .map((user) => ({
-        url: `${base}/u/${user.username}`,
-        changeFrequency: "weekly" as const,
-        priority: 0.5,
-      })),
+    ...users.flatMap((user) =>
+      user.username
+        ? [
+            {
+              url: `${base}/u/${encodeURIComponent(user.username)}`,
+              lastModified: user.usernameChangedAt ?? user.createdAt,
+              changeFrequency: "weekly" as const,
+              priority: 0.5,
+            },
+          ]
+        : [],
+    ),
     ...platinums.map((platinum) => ({
       url: `${base}/platinum/${platinum.id}`,
       lastModified: platinum.platinumDate,

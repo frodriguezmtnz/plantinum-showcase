@@ -23,6 +23,7 @@ const websiteJsonLd = {
   name: APP_NAME,
   url: getSiteUrl(),
   description: APP_DESCRIPTION,
+  inLanguage: 'en',
   potentialAction: {
     '@type': 'SearchAction',
     target: {
