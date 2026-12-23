@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Logo } from "@/components/shared/logo";
+import { KOFI_URL } from "@/lib/site";
 import { Heart } from "lucide-react";
 
 const footerLinks = [
@@ -30,6 +31,14 @@ export function Footer() {
               {link.label}
             </Link>
           ))}
+          <a
+            href={KOFI_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="footer-link text-sm"
+          >
+            Support
+          </a>
         </nav>
 
         <p className="footer-disclaimer max-w-2xl text-xs leading-relaxed">
