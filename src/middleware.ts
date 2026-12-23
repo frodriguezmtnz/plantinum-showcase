@@ -35,11 +35,16 @@ export function middleware(request: NextRequest) {
     // Umami Cloud (cookieless analytics): the tracker is served from
     // cloud.umami.is but posts its beacon to gateway.umami.is.
     "connect-src 'self' https://cloud.umami.is https://gateway.umami.is",
+    "object-src 'none'",
+    "frame-src 'none'",
+    "manifest-src 'self'",
+    "media-src 'self'",
     // Aligned with X-Frame-Options: DENY (next.config.ts): nothing may embed
     // this site, not even itself.
     "frame-ancestors 'none'",
     "form-action 'self'",
     "base-uri 'self'",
+    ...(isDev ? [] : ["upgrade-insecure-requests"]),
   ].join("; ");
 
   const requestHeaders = new Headers(request.headers);
@@ -53,6 +58,11 @@ export function middleware(request: NextRequest) {
   return response;
 }
 
+// Static assets and API routes carry no HTML document to protect, and a
+// per-request nonce in their headers would stop shared caches from reusing
+// them. Security headers from next.config.ts still apply to every route.
 export const config = {
-  matcher: "/(.*)",
+  matcher: [
+    "/((?!api/|_next/static|_next/image|favicon.ico|icon.svg|apple-icon.png|manifest.json|robots.txt|sitemap.xml|.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico|woff2?|css|js|map|txt|xml)$).*)",
+  ],
 };
