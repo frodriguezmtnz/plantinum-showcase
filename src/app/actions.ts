@@ -181,10 +181,12 @@ async function screenPlatinumUpload(
 
     // A user already on the escalation ladder never auto-publishes, however
     // confident the classifier is.
+    const triageConfig = getAiTriageConfig();
     const status = applyStrikePolicy(
       moderationStatusForVerdict(
         verdict,
-        getAiTriageConfig()?.autoHideUnsafe ?? false,
+        triageConfig?.autoHideUnsafe ?? false,
+        triageConfig?.autoPublishReview ?? false,
       ),
       strikes,
     );

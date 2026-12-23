@@ -114,6 +114,7 @@ export default async function PlatinumDetailPage({ params }: { params: Promise<{
       name: platinum.gameName,
       gamePlatform: platinum.platform,
       url: pageUrl,
+      datePublished: platinum.platinumDate,
     },
     {
       '@type': 'BreadcrumbList',

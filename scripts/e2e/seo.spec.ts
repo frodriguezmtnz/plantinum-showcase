@@ -58,6 +58,7 @@ test.describe('seo', () => {
     const game = data.find((item) => item['@type'] === 'VideoGame');
     expect(game).toBeTruthy();
     expect(typeof game!['name']).toBe('string');
+    expect(typeof game!['datePublished']).toBe('string');
 
     const breadcrumbs = data.find((item) => item['@type'] === 'BreadcrumbList');
     expect(breadcrumbs).toBeTruthy();
@@ -101,5 +102,13 @@ test.describe('seo', () => {
     const body = await response.text();
     expect(body).toContain(`${baseURL}/explore`);
     expect(body).toContain(`${baseURL}/pricing`);
+  });
+
+  test('robots.txt keeps private utility routes out of crawling', async ({ request }) => {
+    const response = await request.get(`${baseURL}/robots.txt`);
+    expect(response.ok()).toBeTruthy();
+    const body = await response.text();
+    expect(body).toContain('Disallow: /settings');
+    expect(body).toContain(`Sitemap: ${baseURL}/sitemap.xml`);
   });
 });

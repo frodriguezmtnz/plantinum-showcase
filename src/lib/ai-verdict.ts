@@ -139,12 +139,16 @@ export function reviewFallback(summary: string, model: string): TriageVerdict {
 /**
  * Maps a verdict to the plate's initial moderation state. UNSAFE only hides
  * automatically when the operator opts in; otherwise a moderator decides.
+ * REVIEW only auto-publishes when the operator explicitly opts in (used as a
+ * temporary launch/event override, off by default).
  */
 export function moderationStatusForVerdict(
   verdict: { label: AiVerdictLabel },
   autoHideUnsafe = false,
+  autoPublishReview = false,
 ): 'PUBLISHED' | 'UNDER_REVIEW' | 'HIDDEN' {
   if (verdict.label === 'SAFE') return 'PUBLISHED';
+  if (verdict.label === 'REVIEW' && autoPublishReview) return 'PUBLISHED';
   if (verdict.label === 'UNSAFE' && autoHideUnsafe) return 'HIDDEN';
   return 'UNDER_REVIEW';
 }

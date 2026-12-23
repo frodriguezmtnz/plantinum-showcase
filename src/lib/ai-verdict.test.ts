@@ -95,6 +95,11 @@ describe('moderationStatusForVerdict', () => {
     expect(moderationStatusForVerdict(verdict('UNSAFE'), true)).toBe('HIDDEN');
     expect(moderationStatusForVerdict(verdict('REVIEW'), true)).toBe('UNDER_REVIEW');
   });
+
+  it('only auto-publishes review verdicts when the operator opts in', () => {
+    expect(moderationStatusForVerdict(verdict('REVIEW'), false, true)).toBe('PUBLISHED');
+    expect(moderationStatusForVerdict(verdict('UNSAFE'), false, true)).toBe('UNDER_REVIEW');
+  });
 });
 
 describe('reviewReasonForSettledVerdict', () => {
