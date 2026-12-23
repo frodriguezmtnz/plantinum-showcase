@@ -438,7 +438,19 @@ describe.skipIf(!url)('data.ts — Postgres integration', () => {
     await prisma.platinum.createMany({
       data: [
         {
-          ...platinum(p.g, u.alice, 'Screening Integration', 'PS5', 0, 0, null, '2026-06-01'),
+          // Fresh SCREENING row: older than the stale window it would be
+          // recovered into the human queue by getUnderReviewPlatinums.
+          ...platinum(
+            p.g,
+            u.alice,
+            'Screening Integration',
+            'PS5',
+            0,
+            0,
+            null,
+            '2026-06-01',
+            new Date().toISOString(),
+          ),
           moderationStatus: 'UNDER_REVIEW',
           reviewReason: 'SCREENING',
         },
@@ -458,6 +470,30 @@ describe.skipIf(!url)('data.ts — Postgres integration', () => {
     const screening = await data.getUnderReviewPlatinums({ queue: 'screening' });
     expect(screening.items.map((x) => x.id)).toContain(p.g);
     expect(screening.items.map((x) => x.id)).not.toContain(p.h);
+
+    // A SCREENING row whose classifier never settled is handed to a human.
+    const staleId = `${p.g}-stale`;
+    await prisma.platinum.create({
+      data: {
+        ...platinum(
+          staleId,
+          u.alice,
+          'Stale Screening Integration',
+          'PS5',
+          0,
+          0,
+          null,
+          '2026-06-01',
+          '2026-06-01T00:00:00.000Z',
+        ),
+        moderationStatus: 'UNDER_REVIEW',
+        reviewReason: 'SCREENING',
+      },
+    });
+
+    const recovered = await data.getUnderReviewPlatinums({ queue: 'human' });
+    const stale = recovered.items.find((x) => x.id === staleId);
+    expect(stale?.reviewReason).toBe('SCREEN_FAILED');
   });
 
   it('lists hidden plates with owner and report count', async () => {
