@@ -22,6 +22,8 @@ interface LayoutInput {
   ctaUrl: string;
   outro: string;
   preheader?: string;
+  /** Defaults to the account-holder footer; admin notices override it. */
+  footer?: string;
 }
 
 /**
@@ -35,6 +37,7 @@ function renderEmail({
   ctaUrl,
   outro,
   preheader,
+  footer: footerOverride,
 }: LayoutInput): { html: string; text: string } {
   const safeHeading = escapeHtml(heading);
   const safeIntro = escapeHtml(intro);
@@ -43,6 +46,7 @@ function renderEmail({
   const safeUrl = escapeHtml(ctaUrl);
   const safePreheader = escapeHtml(preheader ?? intro);
   const footer =
+    footerOverride ??
     'You received this email because this address was used on Platinum Showcase. If it was not you, you can ignore it.';
 
   const html = `<!doctype html>
@@ -103,6 +107,43 @@ function formatUtc(date: Date): string {
     timeStyle: 'short',
     timeZone: 'UTC',
   }).format(date);
+}
+
+const NEW_USER_PROVIDER_LABELS: Record<'credentials' | 'google', string> = {
+  credentials: 'email and password',
+  google: 'Google',
+};
+
+/** Internal admin notice when an account is created. No user PII beyond handle. */
+export function newUserEmail({
+  username,
+  provider,
+  createdAt,
+}: {
+  username: string;
+  provider: 'credentials' | 'google';
+  createdAt: Date;
+}): EmailTemplate {
+  const when = formatUtc(createdAt);
+  const providerLabel = NEW_USER_PROVIDER_LABELS[provider];
+
+  const { html, text } = renderEmail({
+    heading: 'New user registered',
+    intro: `@${username} created a Platinum Showcase account with ${providerLabel} on ${when} UTC.`,
+    ctaLabel: 'View profile',
+    ctaUrl: `${getSiteUrl()}/u/${encodeURIComponent(username)}`,
+    outro:
+      'This is an internal admin notice. No action is needed; the address is only included to identify the account.',
+    preheader: `@${username} just signed up on Platinum Showcase.`,
+    footer:
+      'Internal notification from Platinum Showcase, sent to the ADMIN email configured in NEW_USER_NOTIFY_EMAIL.',
+  });
+
+  return {
+    subject: `New user registered: @${username}`,
+    html,
+    text,
+  };
 }
 
 export function passwordResetEmail({

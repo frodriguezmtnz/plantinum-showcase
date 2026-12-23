@@ -1,5 +1,6 @@
 import type { AiVerdictLabel, ReportReason } from '@/generated/prisma/enums';
 import { REPORT_REASON_LABELS } from '@/lib/report-labels';
+import type { NewUserProvider } from '@/lib/new-user-notice';
 
 const TELEGRAM_API = 'https://api.telegram.org';
 const REQUEST_TIMEOUT_MS = 10_000;
@@ -177,6 +178,44 @@ export function buildModerationNotice(notice: ModerationNotice): {
   return { text: lines.join('\n'), keyboard: { inline_keyboard: keyboard } };
 }
 
+export interface NewUserNotice {
+  username: string;
+  provider: NewUserProvider;
+  createdAt: Date;
+}
+
+const NEW_USER_PROVIDER_LABELS: Record<NewUserProvider, string> = {
+  credentials: 'Email y contraseña',
+  google: 'Google',
+};
+
+/** Admin chat alert for a freshly created account; only public handle + origin. */
+export function buildNewUserNotice(notice: NewUserNotice): {
+  text: string;
+  keyboard: InlineKeyboardMarkup;
+} {
+  const siteUrl = getTelegramConfig()?.siteUrl ?? '';
+  const text = [
+    '👤 <b>Nuevo usuario registrado</b>',
+    '',
+    `🔖 Usuario: <b>@${escapeHtml(notice.username)}</b>`,
+    `🔑 Origen: <b>${NEW_USER_PROVIDER_LABELS[notice.provider]}</b>`,
+    `🕐 <code>${notice.createdAt.toISOString()}</code>`,
+  ].join('\n');
+
+  const keyboard: InlineKeyboardButton[][] = [];
+  if (siteUrl && isPublicUrl(siteUrl)) {
+    keyboard.push([
+      {
+        text: '👤 Ver perfil',
+        url: `${siteUrl}/u/${encodeURIComponent(notice.username)}`,
+      },
+    ]);
+  }
+
+  return { text, keyboard: { inline_keyboard: keyboard } };
+}
+
 export type ParsedCallback =
   | { kind: 'platinum'; id: string; op: 'PUBLISHED' | 'HIDDEN' | 'DELETE' }
   | { kind: 'report'; id: string; decision: 'dismiss' | 'hide' | 'delete' };
@@ -337,6 +376,29 @@ export async function sendModerationNotice(
   if (!sent) {
     console.warn(
       `[telegram] notice not delivered (source=${notice.source}, platinum=${notice.platinumId})`,
+    );
+  }
+  return sent;
+}
+
+/** Best-effort new-account alert to the admin chat; never throws. */
+export async function sendNewUserNotice(
+  notice: NewUserNotice,
+): Promise<boolean> {
+  const config = getTelegramConfig();
+  if (!config) return false;
+  const { text, keyboard } = buildNewUserNotice(notice);
+  const payload: Record<string, unknown> = {
+    chat_id: config.chatId,
+    text: truncateMessage(text),
+    parse_mode: 'HTML',
+    disable_web_page_preview: true,
+  };
+  if (keyboard.inline_keyboard.length > 0) payload.reply_markup = keyboard;
+  const sent = await callTelegram(config, 'sendMessage', payload);
+  if (!sent) {
+    console.warn(
+      `[telegram] new-user notice not delivered (user=${notice.username})`,
     );
   }
   return sent;

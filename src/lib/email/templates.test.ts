@@ -6,6 +6,7 @@ import {
   emailChangeConfirmEmail,
   emailChangeRequestedEmail,
   emailChangedEmail,
+  newUserEmail,
   passwordChangedEmail,
   passwordResetEmail,
   verifyEmailEmail,
@@ -34,6 +35,22 @@ describe('email templates', () => {
 
     expect(email.html).not.toContain('<script>');
     expect(email.html).toContain('&lt;script&gt;');
+  });
+
+  it('renders the new-user admin notice with handle, origin and profile link', () => {
+    const email = newUserEmail({
+      username: 'hunter',
+      provider: 'credentials',
+      createdAt: new Date('2026-03-04T10:15:00.000Z'),
+    });
+
+    expect(email.subject).toBe('New user registered: @hunter');
+    expect(email.text).toContain('@hunter');
+    expect(email.text).toContain('email and password');
+    expect(email.text).toContain('UTC');
+    expect(email.text).toContain('/u/hunter');
+    expect(email.html).toContain('Internal notification');
+    expect(email.text).not.toContain('You received this email');
   });
 
   it('asks for verification with the 24h copy', () => {

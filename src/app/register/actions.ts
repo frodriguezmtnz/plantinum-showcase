@@ -15,6 +15,7 @@ import { usernameIsTaken } from "@/lib/username-registry";
 import { BCRYPT_COST, passwordPolicyError } from "@/lib/password";
 import { registrationEmailProblem } from "@/lib/email/address";
 import { requestEmailVerification } from "@/lib/email/verification";
+import { notifyNewUser } from "@/lib/new-user-notice";
 import { signIn } from "@/auth";
 
 export interface RegisterState {
@@ -108,10 +109,10 @@ export async function registerAction(_state: RegisterState, formData: FormData):
         email,
         passwordHash,
       },
-      select: { id: true },
+      select: { id: true, createdAt: true },
     });
 
-    // Keep sign-up fast: the message is best-effort and the UI exposes a
+    // Keep sign-up fast: both messages are best-effort and the UI exposes a
     // resend path from Settings and /upload.
     after(async () => {
       try {
@@ -119,6 +120,11 @@ export async function registerAction(_state: RegisterState, formData: FormData):
       } catch (error) {
         console.error("[register] verification email failed", error);
       }
+      await notifyNewUser({
+        username,
+        provider: "credentials",
+        createdAt: created.createdAt,
+      });
     });
 
     // `redirect: false` keeps navigation on the client so the page can refresh

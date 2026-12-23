@@ -133,6 +133,22 @@ Project → Settings → Environment Variables:
 - `EMAIL_FROM` debe usar el dominio verificado; `EMAIL_REPLY_TO` un buzón real.
 - No subas `.env` ni claves al repositorio.
 
+## Aviso de nuevos usuarios
+
+Al crearse una cuenta (email/contraseña al instante; Google al completar
+`/welcome` con el handle) se envía un aviso **best-effort** desde `after()`:
+
+- **Telegram**: reutiliza `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID`; sin esas
+  variables queda apagado.
+- **Email a admin**: define `NEW_USER_NOTIFY_EMAIL` con la dirección que quiera
+  recibirlo. Si está vacía no se manda; si el transporte SMTP no está
+  configurado en producción (`EMAIL_TRANSPORT=console` falla cerrado), tampoco
+  sale. En local con `console`/`ethereal` se ve en la consola o preview.
+
+El aviso incluye solo el `username`, el origen (`credentials`/`google`) y la
+fecha; nunca el email del usuario, IP ni user-agent. Un fallo de Telegram o
+SMTP se registra en logs pero no bloquea ni revierte el registro.
+
 ## Operación
 
 - Rotar la API key/SMTP key si se filtra; usar claves distintas por entorno.
