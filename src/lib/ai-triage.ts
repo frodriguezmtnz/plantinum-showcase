@@ -69,6 +69,7 @@ export interface AiTriageConfig {
   model: string;
   timeoutMs: number;
   autoHideUnsafe: boolean;
+  autoPublishReview: boolean;
 }
 
 function readEnv(name: string): string | undefined {
@@ -91,6 +92,7 @@ export function getAiTriageConfig(): AiTriageConfig | null {
         ? timeoutRaw
         : DEFAULT_TIMEOUT_MS,
     autoHideUnsafe: readEnv('NAN_AUTO_HIDE') === 'true',
+    autoPublishReview: readEnv('MODERATION_AUTO_PUBLISH_REVIEW') === 'true',
   };
 }
 
