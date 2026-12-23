@@ -1,8 +1,9 @@
 import { type Metadata } from 'next';
 import Link from 'next/link';
-import { Check, Heart, Sparkles } from 'lucide-react';
+import { Check, ExternalLink, Heart, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { PLANS } from '@/lib/plans';
+import { KOFI_URL } from '@/lib/site';
 
 function uploadsPerMonth(limit: number): string {
   return Number.isFinite(limit)
@@ -142,13 +143,15 @@ export default function PricingPage() {
             <div>
               <h2 className="font-headline text-xl font-bold tracking-tight">Just passing through?</h2>
               <p className="mt-2 text-muted-foreground">
-                A one-time tip jar (Ko-fi / PayPal) is on the way. Tips unlock nothing — they just keep the
-                servers humming.
+                The tip jar is open on Ko-fi. Tips unlock nothing — they just keep the servers humming.
               </p>
             </div>
           </div>
-          <Button disabled variant="outline">
-            Tip jar — coming soon
+          <Button variant="outline" asChild>
+            <a href={KOFI_URL} target="_blank" rel="noopener noreferrer">
+              Leave a tip on Ko-fi
+              <ExternalLink className="h-4 w-4" aria-hidden />
+            </a>
           </Button>
         </div>
       </section>
