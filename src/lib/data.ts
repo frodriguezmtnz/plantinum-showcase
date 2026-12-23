@@ -16,6 +16,7 @@ import {
 import type { ReportReason, ReviewReason } from "@/generated/prisma/enums";
 import type { Prisma } from "@/generated/prisma/client";
 import { PLATINUM_PLATFORMS } from "@/lib/schemas";
+import { recoverStaleScreening } from "@/lib/screening-recovery";
 
 export type ModerationStatus = 'PUBLISHED' | 'UNDER_REVIEW' | 'HIDDEN';
 
@@ -992,7 +993,7 @@ export function getHiddenPlatinums(
 }
 
 /** Plates flagged by AI screening that still need a moderator decision. */
-export function getUnderReviewPlatinums(
+export async function getUnderReviewPlatinums(
   options: {
     offset?: number;
     limit?: number;
@@ -1000,6 +1001,9 @@ export function getUnderReviewPlatinums(
     queue?: ModerationQueueFilter;
   } = {},
 ): Promise<ModerationPlatePage> {
+  // A plate whose screening callback never settled would otherwise stay in
+  // SCREENING and never reach the human queue.
+  await recoverStaleScreening();
   return getPlatinumsByModerationStatus('UNDER_REVIEW', options);
 }
 
