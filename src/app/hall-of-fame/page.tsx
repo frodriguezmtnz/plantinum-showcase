@@ -18,16 +18,12 @@ import Image from 'next/image';
 import { Card, CardContent } from '@/components/ui/card';
 import { HunterLeaderboard } from '@/components/hall-of-fame/hunter-leaderboard';
 import { cn, isStoredImage } from '@/lib/utils';
+import { daysUntilMonthEnd, monthYearLabel } from '@/lib/period';
 
 export const metadata = {
   title: 'Hall of Fame | Platinum Showcase',
   alternates: { canonical: '/hall-of-fame' },
 };
-
-function daysUntilMonthEnd(now: Date): number {
-  const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-  return lastDay - now.getDate();
-}
 
 type Props = {
   searchParams: Promise<{ scope?: string; board?: string }>;
@@ -69,7 +65,7 @@ export default async function HallOfFamePage({ searchParams }: Props) {
   const getUserById = (userId: string): User | undefined => users.find(u => u.id === userId);
 
   const now = new Date();
-  const monthYear = now.toLocaleString('en-US', { month: 'long', year: 'numeric' });
+  const monthYear = monthYearLabel(now);
   const daysLeft = daysUntilMonthEnd(now);
 
   const podiumPlatinums = rankedPlatinums.slice(0, 3);

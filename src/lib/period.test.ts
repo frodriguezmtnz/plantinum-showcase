@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   closeCopy,
+  daysUntilMonthEnd,
   formatPeriodLabel,
   formatPeriodShortLabel,
   getCurrentPeriod,
   getPreviousPeriod,
+  monthYearLabel,
   shiftPeriod,
 } from '@/lib/period';
 
@@ -77,6 +79,32 @@ describe('formatPeriodShortLabel', () => {
 
   it('does not slip a month on the first of the month', () => {
     expect(formatPeriodShortLabel('2026-01')).toBe('Jan');
+  });
+});
+
+describe('daysUntilMonthEnd', () => {
+  it('counts the remaining days mid-month', () => {
+    expect(daysUntilMonthEnd(new Date('2026-12-15T12:00:00Z'))).toBe(16);
+  });
+
+  it('uses the Madrid calendar when UTC is still on the previous month', () => {
+    expect(daysUntilMonthEnd(new Date('2026-11-30T23:30:00Z'))).toBe(30);
+    expect(daysUntilMonthEnd(new Date('2026-12-31T23:30:00Z'))).toBe(30);
+  });
+
+  it('handles leap-year February', () => {
+    expect(daysUntilMonthEnd(new Date('2028-02-10T12:00:00Z'))).toBe(19);
+  });
+});
+
+describe('monthYearLabel', () => {
+  it('formats the Madrid month and year', () => {
+    expect(monthYearLabel(new Date('2026-12-15T12:00:00Z'))).toBe('December 2026');
+  });
+
+  it('rolls over at Madrid midnight, not UTC midnight', () => {
+    expect(monthYearLabel(new Date('2026-11-30T23:30:00Z'))).toBe('December 2026');
+    expect(monthYearLabel(new Date('2026-12-31T23:30:00Z'))).toBe('January 2027');
   });
 });
 

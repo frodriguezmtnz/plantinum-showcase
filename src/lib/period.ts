@@ -17,6 +17,20 @@ const PERIOD_SHORT_LABEL_FORMATTER = new Intl.DateTimeFormat('en-US', {
   month: 'short',
 });
 
+// Calendar day on the same Madrid clock the voting periods use.
+const MADRID_DATE_FORMATTER = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Europe/Madrid',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+const MADRID_MONTH_YEAR_FORMATTER = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'Europe/Madrid',
+  month: 'long',
+  year: 'numeric',
+});
+
 export function getCurrentPeriod(date: Date = new Date()): string {
   const parts = PERIOD_FORMATTER.formatToParts(date);
   const year = parts.find((part) => part.type === 'year')?.value;
@@ -36,6 +50,24 @@ export function shiftPeriod(period: string, delta: number): string {
 /** The calendar month before the given date, on the Europe/Madrid clock. */
 export function getPreviousPeriod(date: Date = new Date()): string {
   return shiftPeriod(getCurrentPeriod(date), -1);
+}
+
+/**
+ * Days left in the current month on the Europe/Madrid clock, matching the
+ * period boundary used by voting and the Hall of Fame countdown.
+ */
+export function daysUntilMonthEnd(now: Date = new Date()): number {
+  const parts = MADRID_DATE_FORMATTER.formatToParts(now);
+  const year = Number(parts.find((part) => part.type === 'year')?.value);
+  const month = Number(parts.find((part) => part.type === 'month')?.value);
+  const day = Number(parts.find((part) => part.type === 'day')?.value);
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return daysInMonth - day;
+}
+
+/** "December 2026" for the current Madrid month. */
+export function monthYearLabel(now: Date = new Date()): string {
+  return MADRID_MONTH_YEAR_FORMATTER.format(now);
 }
 
 /** "2026-09" → "September 2026". */
