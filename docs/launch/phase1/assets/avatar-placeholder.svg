@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="Platinum Showcase placeholder avatar">
+  <rect width="1024" height="1024" rx="180" fill="#34495e"/>
+  <circle cx="512" cy="512" r="360" fill="none" stroke="#3498db" stroke-width="18" opacity="0.6"/>
+  <g transform="translate(342,300)">
+    <path d="M0 40 h90 l15 90 h30 l15 -90 h90 c0 40 -6 80 -22 116 l-14 30 c-30 62 -74 96 -114 96 s-84 -34 -114 -96 l-14 -30 C6 210 0 170 0 130 Z" fill="#3498db"/>
+    <path d="M-40 120 q-10 70 25 100 l-4 -18 q-30 -18 -21 -82 z" fill="#3498db"/>
+    <path d="M130 120 q10 70 -25 100 l4 -18 q30 -18 21 -82 z" fill="#3498db"/>
+    <rect x="55" y="250" width="60" height="34" rx="8" fill="#3498db"/>
+    <rect x="30" y="284" width="110" height="20" rx="8" fill="#3498db"/>
+    <circle cx="85" cy="52" r="16" fill="#E0008E"/>
+  </g>
+</svg>
