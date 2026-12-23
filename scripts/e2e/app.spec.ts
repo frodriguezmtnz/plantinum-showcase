@@ -214,22 +214,28 @@ test.describe('authenticated', () => {
     const labels = await dialog.locator('select + span[aria-hidden="true"]').allInnerTexts();
     expect(labels).toHaveLength(2);
 
+    // While the calendar shows the current month the next arrow is disabled on
+    // purpose: platinum dates in the future are not allowed, so the whole next
+    // month is disabled. Navigate backwards to check the arrows flip the label.
     const next = dialog.locator('button[aria-label*="Next" i]').first();
-    const nextBox = await next.boundingBox();
+    await expect(next).toHaveAttribute('aria-disabled', 'true');
+
+    const prev = dialog.locator('button[aria-label*="Previous" i]').first();
+    const prevBox = await prev.boundingBox();
     const gridBox = await dialog.locator('table').first().boundingBox();
-    expect(nextBox).not.toBeNull();
+    expect(prevBox).not.toBeNull();
     expect(gridBox).not.toBeNull();
-    expect(nextBox!.y + nextBox!.height).toBeLessThanOrEqual(gridBox!.y + 2);
+    expect(prevBox!.y + prevBox!.height).toBeLessThanOrEqual(gridBox!.y + 2);
 
     let overlaps = 0;
     for (const cell of await dialog.locator('table button[data-day]').all()) {
       const b = await cell.boundingBox();
       if (
         b &&
-        b.x < nextBox!.x + nextBox!.width &&
-        b.x + b.width > nextBox!.x &&
-        b.y < nextBox!.y + nextBox!.height &&
-        b.y + b.height > nextBox!.y
+        b.x < prevBox!.x + prevBox!.width &&
+        b.x + b.width > prevBox!.x &&
+        b.y < prevBox!.y + prevBox!.height &&
+        b.y + b.height > prevBox!.y
       ) {
         overlaps += 1;
       }
@@ -237,7 +243,7 @@ test.describe('authenticated', () => {
     expect(overlaps).toBe(0);
 
     const before = labels[0];
-    await next.click();
+    await prev.click();
     await expect
       .poll(async () => (await dialog.locator('select + span[aria-hidden="true"]').allInnerTexts())[0])
       .not.toBe(before);
