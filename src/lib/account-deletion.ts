@@ -1,4 +1,5 @@
 import { revalidatePath } from 'next/cache';
+import { after } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { reserveUsername } from '@/lib/username-registry';
 import { avatarImageKey, deleteImage, isStorageConfigured } from '@/lib/b2';
@@ -25,6 +26,24 @@ function safeRevalidateLayout(): void {
     revalidatePath('/', 'layout');
   } catch (error) {
     console.warn('[account-deletion] revalidatePath skipped', error);
+  }
+}
+
+/**
+ * Purge caches once the response has been sent. Calling `revalidatePath` in
+ * the middle of the server action forces Next.js to re-render the current
+ * route in the action response; in Settings that re-render saw the just-deleted
+ * account (`auth()` -> no user) and redirected to `/login` before the client
+ * could show its farewell. Deferring keeps the invalidation without hijacking
+ * the page the user is still looking at.
+ */
+function scheduleRevalidateLayout(): void {
+  try {
+    after(() => safeRevalidateLayout());
+  } catch {
+    // Integration tests call this outside a request scope, where `after`
+    // throws. Stay best-effort there, same as before.
+    safeRevalidateLayout();
   }
 }
 
@@ -99,6 +118,6 @@ export async function deleteAccountData(
     }
   }
 
-  safeRevalidateLayout();
+  scheduleRevalidateLayout();
   return { ok: true };
 }
