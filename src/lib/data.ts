@@ -17,6 +17,7 @@ import type { ReportReason, ReviewReason } from "@/generated/prisma/enums";
 import type { Prisma } from "@/generated/prisma/client";
 import { PLATINUM_PLATFORMS } from "@/lib/schemas";
 import { recoverStaleScreening } from "@/lib/screening-recovery";
+import { sanitizeSearchQuery } from "@/lib/search-query";
 
 export type ModerationStatus = 'PUBLISHED' | 'UNDER_REVIEW' | 'HIDDEN';
 
@@ -285,7 +286,7 @@ export async function getPlatinumsPage(options: {
   const platform = sanitizePlatformFilter(options.platform);
   const offset = sanitizePageOffset(options.offset);
 
-  const search = q.trim();
+  const search = sanitizeSearchQuery(q);
 
   const where = {
     ...PUBLISHED_ONLY,
@@ -339,7 +340,7 @@ export async function getFollowingFeedPage(options: {
   const platform = sanitizePlatformFilter(options.platform);
   const offset = sanitizePageOffset(options.offset);
 
-  const search = q.trim();
+  const search = sanitizeSearchQuery(q);
 
   const where = {
     ...PUBLISHED_ONLY,

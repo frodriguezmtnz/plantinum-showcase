@@ -34,18 +34,27 @@ export function nextLockUntil(
   return new Date(now.getTime() + duration);
 }
 
+export interface FailedPasswordAttemptResult {
+  attempts: number;
+  /** Non-null when this failure leaves the account locked. */
+  lockedUntil: Date | null;
+}
+
 export async function registerFailedPasswordAttempt(
   userId: string,
   currentAttempts: number,
-): Promise<void> {
+  now: Date = new Date(),
+): Promise<FailedPasswordAttemptResult> {
   const attempts = currentAttempts + 1;
+  const lockedUntil = nextLockUntil(attempts, now);
   await prisma.user.update({
     where: { id: userId },
     data: {
       failedLoginAttempts: attempts,
-      lockedUntil: nextLockUntil(attempts),
+      lockedUntil,
     },
   });
+  return { attempts, lockedUntil };
 }
 
 export async function clearFailedPasswordAttempts(
