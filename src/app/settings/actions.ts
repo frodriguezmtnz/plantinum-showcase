@@ -18,6 +18,7 @@ import {
 } from "@/lib/email/change-email";
 import {
   requestAccountDelete as requestAccountDeleteLink,
+  sendAccountDeletedNotice,
   type RequestAccountDeleteResult,
 } from "@/lib/email/account-delete";
 import { deleteAccountData } from "@/lib/account-deletion";
@@ -78,7 +79,7 @@ export type PasswordUpdateResult =
   | { success: false; error: string };
 
 export type DeleteAccountResult =
-  | { success: true }
+  | { success: true; platinumCount: number; receiptSent: boolean }
   | { success: false; error: string };
 
 export type AccountDeleteRequestResult =
@@ -594,6 +595,7 @@ export async function deleteAccount(
     where: { id: userId },
     select: {
       username: true,
+      email: true,
       passwordHash: true,
       platinums: { select: { id: true, imageUrl: true, hash: true } },
     },
@@ -624,7 +626,12 @@ export async function deleteAccount(
     platinums: user.platinums,
   });
 
-  return { success: true };
+  const receiptSent = await sendAccountDeletedNotice({
+    email: user.email,
+    username: user.username,
+  });
+
+  return { success: true, platinumCount: user.platinums.length, receiptSent };
 }
 
 const ACCOUNT_DELETE_ERROR: Record<
