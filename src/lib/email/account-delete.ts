@@ -154,15 +154,39 @@ export async function consumeAccountDelete({
   );
   if (!deleted.ok) return { ok: false, reason: 'used' };
 
-  const notice = accountDeletedEmail({
+  await sendAccountDeletedNotice({
+    email: row.user.email,
     username: row.user.username,
     deletedAt: now,
   });
-  await sendEmail({
-    kind: 'account-deleted',
-    to: row.user.email,
-    ...notice,
-  });
 
   return { ok: true, email: row.user.email, username: row.user.username };
+}
+
+/**
+ * Best-effort record of the deletion for both confirmation flows (emailed
+ * link and in-app password). Never throws; returns whether it went out so
+ * the farewell can tell the user whether to expect it.
+ */
+export async function sendAccountDeletedNotice({
+  email,
+  username,
+  deletedAt = new Date(),
+}: {
+  email: string;
+  username: string | null | undefined;
+  deletedAt?: Date;
+}): Promise<boolean> {
+  try {
+    const notice = accountDeletedEmail({ username, deletedAt });
+    const result = await sendEmail({
+      kind: 'account-deleted',
+      to: email,
+      ...notice,
+    });
+    return result.ok;
+  } catch (error) {
+    console.error('[account-delete] could not send the deletion record', error);
+    return false;
+  }
 }

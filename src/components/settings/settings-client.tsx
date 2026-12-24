@@ -1236,6 +1236,7 @@ export function SettingsClient({ user }: { user: SettingsUser }) {
             </p>
             <DeleteAccount
               username={savedUsername}
+              email={user.email}
               hasPassword={user.hasPassword}
             />
           </div>
