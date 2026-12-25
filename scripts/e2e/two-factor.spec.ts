@@ -7,7 +7,12 @@ const baseURL = process.env.E2E_BASE_URL ?? 'http://localhost:9002';
 
 // The whole flow mutates one account, so run the specs in order and share the
 // secret + recovery codes through module scope (Playwright uses one worker).
-test.describe.configure({ mode: 'serial' });
+//
+// The suite needs more than the global 60s test timeout: TOTP codes are
+// single-use per 30s time step, and the last spec consumes two of them
+// (sign-in + disable confirmation), so it can spend nearly a minute just
+// waiting for fresh windows.
+test.describe.configure({ mode: 'serial', timeout: 120_000 });
 
 let secret = '';
 let recoveryCodes: string[] = [];
