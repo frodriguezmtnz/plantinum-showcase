@@ -5,6 +5,10 @@ import { getSiteUrl } from "@/lib/site";
 
 export const revalidate = 3600;
 
+// Plates and profiles are paginated instead of truncated at a fixed cap.
+// Each chunk stays far below Google's 50,000 URL limit per sitemap file.
+const PAGE_SIZE = 5000;
+
 const staticRoutes: { path: string; priority: number; changeFrequency: MetadataRoute.Sitemap[number]["changeFrequency"] }[] = [
   { path: "", priority: 1, changeFrequency: "daily" },
   { path: "/explore", priority: 0.9, changeFrequency: "daily" },
@@ -16,39 +20,64 @@ const staticRoutes: { path: string; priority: number; changeFrequency: MetadataR
   { path: "/privacy", priority: 0.3, changeFrequency: "yearly" },
 ];
 
-export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+// Only plates the public can actually open: non-published ones 404 for
+// everyone but their owner or a moderator, and they are noindex.
+const PUBLIC_PLATINUM_WHERE = { moderationStatus: "PUBLISHED" as const };
+
+// Only profiles with at least one public plate: accounts with nothing to show
+// are thin/empty pages for search engines.
+const PUBLIC_PROFILE_WHERE = {
+  username: { not: null },
+  platinums: { some: PUBLIC_PLATINUM_WHERE },
+};
+
+export async function generateSitemaps() {
+  const [platinumCount, profileCount] = await Promise.all([
+    prisma.platinum.count({ where: PUBLIC_PLATINUM_WHERE }),
+    prisma.user.count({ where: PUBLIC_PROFILE_WHERE }),
+  ]);
+  const chunks = Math.max(
+    1,
+    Math.ceil(platinumCount / PAGE_SIZE),
+    Math.ceil(profileCount / PAGE_SIZE),
+  );
+  return Array.from({ length: chunks }, (_, id) => ({ id }));
+}
+
+export default async function sitemap(props: {
+  id: Promise<string>;
+}): Promise<MetadataRoute.Sitemap> {
+  const rawId = await props.id;
+  const page = Math.max(0, Number.parseInt(rawId, 10) || 0);
+  const skip = page * PAGE_SIZE;
   const base = getSiteUrl();
 
-  const platinums = await prisma.platinum.findMany({
-    // Only plates the public can actually open: non-published ones 404 for
-    // everyone but their owner or a moderator, and they are noindex.
-    where: { moderationStatus: "PUBLISHED" },
-    select: { id: true, platinumDate: true },
-    orderBy: { platinumDate: "desc" },
-    take: 5000,
-  });
-
-  // Only profiles with at least one public plate: accounts with nothing to show
-  // are thin/empty pages for search engines.
-  const [users, archivedPeriods] = await Promise.all([
-    prisma.user.findMany({
-      where: {
-        username: { not: null },
-        platinums: { some: { moderationStatus: "PUBLISHED" } },
-      },
-      select: { username: true, createdAt: true, usernameChangedAt: true },
-      orderBy: { createdAt: "desc" },
-      take: 5000,
+  const [platinums, users, archivedPeriods] = await Promise.all([
+    prisma.platinum.findMany({
+      where: PUBLIC_PLATINUM_WHERE,
+      select: { id: true, platinumDate: true },
+      orderBy: [{ platinumDate: "desc" }, { id: "desc" }],
+      skip,
+      take: PAGE_SIZE,
     }),
-    getArchivedPeriods(),
+    prisma.user.findMany({
+      where: PUBLIC_PROFILE_WHERE,
+      select: { username: true, createdAt: true, usernameChangedAt: true },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      skip,
+      take: PAGE_SIZE,
+    }),
+    page === 0 ? getArchivedPeriods() : Promise.resolve([]),
   ]);
 
   return [
-    ...staticRoutes.map((route) => ({
-      url: `${base}${route.path}`,
-      changeFrequency: route.changeFrequency,
-      priority: route.priority,
-    })),
+    ...(page === 0
+      ? staticRoutes.map((route) => ({
+          url: `${base}${route.path}`,
+          changeFrequency: route.changeFrequency,
+          priority: route.priority,
+        }))
+      : []),
     ...archivedPeriods.map((period) => ({
       url: `${base}/hall-of-fame/${period}`,
       changeFrequency: "monthly" as const,
