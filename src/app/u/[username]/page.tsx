@@ -192,7 +192,7 @@ export default async function UserProfilePage({ params, searchParams }: Props) {
         </div>
         {followState.followsYou && !isOwner && (
           <p className="mt-3 inline-flex items-center rounded-full border border-border px-3 py-1 text-xs font-semibold text-muted-foreground">
-            Follows you
+            {followState.isFollowing ? 'Mutual' : 'Follows you'}
           </p>
         )}
         <div className="mt-4 flex items-center gap-2">

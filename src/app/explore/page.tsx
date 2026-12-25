@@ -3,6 +3,7 @@ import { getFollowingFeedPage, getMostVotedPlatinums, getPlatinumsPage } from '@
 import { auth } from '@/auth';
 import { ExploreClient } from '@/components/explore/explore-client';
 import { MonthlyRace } from '@/components/explore/monthly-race';
+import { HunterDiscovery } from '@/components/explore/hunter-discovery';
 import { PrismGallerySection } from '@/components/prism-gallery/loader';
 import { PRISM_PRESETS } from '@/components/prism-gallery/presets';
 import { parseGalleryView, type GalleryView } from '@/lib/gallery-view';
@@ -99,6 +100,8 @@ export default async function ExplorePage({ searchParams }: Props) {
       <div className="mb-8">
         <MonthlyRace />
       </div>
+
+      {userId && <HunterDiscovery viewerId={userId} />}
 
       <div id="gallery-board" className="scroll-mt-28">
       <ExploreClient
