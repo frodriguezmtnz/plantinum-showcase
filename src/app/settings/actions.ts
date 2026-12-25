@@ -61,6 +61,10 @@ import {
   USERNAME_PROBLEM_MESSAGE,
   usernameProblem,
 } from "@/lib/usernames";
+import {
+  STEP_UP_USER_SELECT,
+  verifyStepUp,
+} from "@/lib/settings-step-up";
 
 export type ProfileUpdateResult =
   | { success: true; bio: string | null; links: ProfileLinkInput[] }
@@ -189,6 +193,10 @@ export async function updateNotificationPreferences(
   const userId = await requireUserId();
   if (!userId) return { success: false, error: "You need to sign in first." };
 
+  if (typeof notifyFollowedUploads !== "boolean") {
+    return { success: false, error: "That notification preference is not valid." };
+  }
+
   if (
     !(await checkRateLimit(`settings-notifications:${userId}`, 20, 3_600_000))
       .ok
@@ -264,8 +272,34 @@ export async function requestEmailChange(
 
   const newEmail = String(formData.get("email") ?? "").trim();
   const currentPassword = String(formData.get("currentPassword") ?? "");
-  if (!newEmail || newEmail.length > 254 || currentPassword.length > 256) {
+  const otp = String(formData.get("otp") ?? "");
+  if (
+    !newEmail ||
+    newEmail.length > 254 ||
+    currentPassword.length > 256 ||
+    otp.length > 256
+  ) {
     return { success: false, error: EMAIL_CHANGE_ERROR.invalid };
+  }
+
+  const account = await prisma.user.findUnique({
+    where: { id: userId },
+    select: STEP_UP_USER_SELECT,
+  });
+  if (!account) {
+    return { success: false, error: "Your account could not be found." };
+  }
+  if (!account.passwordHash) {
+    return { success: false, error: EMAIL_CHANGE_ERROR["no-password"] };
+  }
+
+  const stepUp = await verifyStepUp(
+    { ...account, passwordHash: account.passwordHash },
+    currentPassword,
+    otp || undefined,
+  );
+  if (!stepUp.ok) {
+    return { success: false, error: stepUp.error };
   }
 
   const result = await requestEmailChangeLink({
@@ -503,10 +537,14 @@ export async function changePassword(
   const current = String(formData.get("currentPassword") ?? "");
   const next = String(formData.get("newPassword") ?? "");
   const confirm = String(formData.get("confirmPassword") ?? "");
+  const otp = String(formData.get("otp") ?? "");
+  if (otp.length > 256) {
+    return { success: false, error: "That authentication code is not valid." };
+  }
 
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { passwordHash: true, email: true, username: true },
+    select: STEP_UP_USER_SELECT,
   });
   if (!user?.passwordHash) {
     return {
@@ -522,9 +560,14 @@ export async function changePassword(
   if (next !== confirm) {
     return { success: false, error: "The new passwords do not match." };
   }
-  const valid = await bcrypt.compare(current, user.passwordHash);
-  if (!valid) {
-    return { success: false, error: "The current password is incorrect." };
+
+  const stepUp = await verifyStepUp(
+    { ...user, passwordHash: user.passwordHash },
+    current,
+    otp || undefined,
+  );
+  if (!stepUp.ok) {
+    return { success: false, error: stepUp.error };
   }
 
   if (
@@ -590,13 +633,15 @@ export async function deleteAccount(
 
   const confirmUsername = String(formData.get("confirmUsername") ?? "").trim();
   const password = String(formData.get("password") ?? "");
+  const otp = String(formData.get("otp") ?? "");
+  if (otp.length > 256) {
+    return { success: false, error: "That authentication code is not valid." };
+  }
 
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: {
-      username: true,
-      email: true,
-      passwordHash: true,
+      ...STEP_UP_USER_SELECT,
       platinums: { select: { id: true, imageUrl: true, hash: true } },
     },
   });
@@ -616,8 +661,14 @@ export async function deleteAccount(
       error: "Type your username exactly to confirm the deletion.",
     };
   }
-  if (!(await bcrypt.compare(password, user.passwordHash))) {
-    return { success: false, error: "The password is incorrect." };
+
+  const stepUp = await verifyStepUp(
+    { ...user, passwordHash: user.passwordHash },
+    password,
+    otp || undefined,
+  );
+  if (!stepUp.ok) {
+    return { success: false, error: stepUp.error };
   }
 
   await deleteAccountData({

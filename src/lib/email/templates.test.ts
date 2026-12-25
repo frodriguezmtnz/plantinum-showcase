@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   accountDeleteConfirmEmail,
   accountDeletedEmail,
+  accountLockedEmail,
   emailChangeActiveEmail,
   emailChangeConfirmEmail,
   emailChangeRequestedEmail,
@@ -139,6 +140,23 @@ describe('email templates', () => {
     expect(email.html).toContain('Review and delete my account');
     expect(email.html).toContain('30 minutes');
     expect(email.text).toContain('can only be used once');
+  });
+
+  it('warns the owner when failed attempts lock the account', () => {
+    const email = accountLockedEmail({
+      username: 'hunter',
+      lockedAt: new Date('2026-03-04T10:15:00.000Z'),
+      lockedUntil: new Date('2026-03-04T10:30:00.000Z'),
+    });
+
+    expect(email.subject).toBe(
+      'Your Platinum Showcase account is temporarily locked',
+    );
+    expect(email.text).toContain('hunter');
+    expect(email.text).toContain('10:15');
+    expect(email.text).toContain('10:30');
+    expect(email.text).toContain('/forgot-password');
+    expect(email.html).toContain('Reset my password');
   });
 
   it('records the deletion without offering a way back', () => {

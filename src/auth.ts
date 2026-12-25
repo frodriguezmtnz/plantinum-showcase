@@ -16,6 +16,7 @@ import {
   registerFailedPasswordAttempt,
 } from "@/lib/account-lockout";
 import { isSessionVersionStale } from "@/lib/session-revocation";
+import { queueAccountLockedNotice } from "@/lib/email/account-locked";
 import { verifyTwoFactorLogin } from "@/lib/two-factor";
 import bcrypt from "bcrypt";
 
@@ -78,10 +79,17 @@ const credentialsProvider = Credentials({
     const isValid = await bcrypt.compare(password, user.passwordHash);
 
     if (!isValid) {
-      await registerFailedPasswordAttempt(
+      const failure = await registerFailedPasswordAttempt(
         user.id,
         user.failedLoginAttempts,
       );
+      if (failure.lockedUntil) {
+        await queueAccountLockedNotice({
+          email: user.email,
+          username: user.username,
+          lockedUntil: failure.lockedUntil,
+        });
+      }
       return null;
     }
 

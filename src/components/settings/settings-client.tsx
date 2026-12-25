@@ -129,6 +129,34 @@ function HandleChip({ value }: { value: string }) {
   );
 }
 
+function TwoFactorStepUpField({
+  id,
+  value,
+  onChange,
+}: {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="space-y-2">
+      <Label htmlFor={id}>Authentication code</Label>
+      <Input
+        id={id}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        inputMode="text"
+        autoComplete="one-time-code"
+        placeholder="123456 or recovery code"
+      />
+      <p className="text-xs text-muted-foreground">
+        Required because two-factor authentication is on. Recovery codes work
+        too.
+      </p>
+    </div>
+  );
+}
+
 function Section({
   id,
   title,
@@ -263,14 +291,18 @@ export function SettingsClient({ user }: { user: SettingsUser }) {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordOtp, setPasswordOtp] = useState('');
   const [isSavingPassword, startSavingPassword] = useTransition();
 
   const [newEmail, setNewEmail] = useState('');
   const [emailPassword, setEmailPassword] = useState('');
+  const [emailOtp, setEmailOtp] = useState('');
   const [emailPending, setEmailPending] = useState<string | null>(null);
   const [isSavingEmail, startSavingEmail] = useTransition();
   const canChangeEmail =
-    newEmail.trim().length > 0 && emailPassword.length > 0;
+    newEmail.trim().length > 0 &&
+    emailPassword.length > 0 &&
+    (!user.twoFactorEnabled || emailOtp.trim().length > 0);
 
   const newPasswordIssue = newPassword ? passwordPolicyError(newPassword) : null;
   const passwordsMatch = Boolean(
@@ -283,7 +315,8 @@ export function SettingsClient({ user }: { user: SettingsUser }) {
     Boolean(currentPassword) &&
     !newPasswordIssue &&
     passwordsMatch &&
-    passwordDiffers;
+    passwordDiffers &&
+    (!user.twoFactorEnabled || passwordOtp.trim().length > 0);
 
   // Shape and "unchanged" are derived during render; only the network probe
   // needs an effect, so no setState runs synchronously in an effect body.
@@ -474,6 +507,7 @@ export function SettingsClient({ user }: { user: SettingsUser }) {
     formData.set('currentPassword', currentPassword);
     formData.set('newPassword', newPassword);
     formData.set('confirmPassword', confirmPassword);
+    if (user.twoFactorEnabled) formData.set('otp', passwordOtp.trim());
 
     startSavingPassword(async () => {
       const result = await changePassword(formData);
@@ -488,6 +522,7 @@ export function SettingsClient({ user }: { user: SettingsUser }) {
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
+      setPasswordOtp('');
       // The change bumped User.sessionVersion, so this tab's JWT is already
       // invalid. Clear the cookie and ask for a fresh sign-in with the new
       // password; other devices are signed out on their next request.
@@ -499,6 +534,7 @@ export function SettingsClient({ user }: { user: SettingsUser }) {
     const formData = new FormData();
     formData.set('email', newEmail.trim());
     formData.set('currentPassword', emailPassword);
+    if (user.twoFactorEnabled) formData.set('otp', emailOtp.trim());
 
     startSavingEmail(async () => {
       const result = await requestEmailChange(formData);
@@ -512,6 +548,7 @@ export function SettingsClient({ user }: { user: SettingsUser }) {
       }
       setNewEmail('');
       setEmailPassword('');
+      setEmailOtp('');
       setEmailPending(result.email);
       toast({
         title: 'Confirmation sent',
@@ -1021,6 +1058,13 @@ export function SettingsClient({ user }: { user: SettingsUser }) {
                   autoComplete="current-password"
                 />
               </div>
+              {user.twoFactorEnabled && (
+                <TwoFactorStepUpField
+                  id="email-otp"
+                  value={emailOtp}
+                  onChange={setEmailOtp}
+                />
+              )}
             </div>
             {emailPending && (
               <p
@@ -1087,6 +1131,13 @@ export function SettingsClient({ user }: { user: SettingsUser }) {
                   autoComplete="new-password"
                 />
               </div>
+              {user.twoFactorEnabled && (
+                <TwoFactorStepUpField
+                  id="password-otp"
+                  value={passwordOtp}
+                  onChange={setPasswordOtp}
+                />
+              )}
             </div>
 
             <PasswordRules
@@ -1238,12 +1289,15 @@ export function SettingsClient({ user }: { user: SettingsUser }) {
               username={savedUsername}
               email={user.email}
               hasPassword={user.hasPassword}
+              twoFactorEnabled={user.twoFactorEnabled}
             />
           </div>
           <p className="flex items-center gap-2 text-xs text-muted-foreground">
             <Check className="h-3.5 w-3.5" aria-hidden />
             {user.hasPassword
-              ? 'You will be asked for your username and password.'
+              ? user.twoFactorEnabled
+                ? 'You will be asked for your username, password and authentication code.'
+                : 'You will be asked for your username and password.'
               : 'You will be asked for your username, then we email you a confirmation link.'}
           </p>
         </Section>

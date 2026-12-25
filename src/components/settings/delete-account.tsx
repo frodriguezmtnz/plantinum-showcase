@@ -36,6 +36,8 @@ interface DeleteAccountProps {
   email: string;
   /** Google-only accounts have no password, so they confirm by email instead. */
   hasPassword: boolean;
+  /** When on, the password step-up also asks for a TOTP/recovery code. */
+  twoFactorEnabled: boolean;
 }
 
 interface DeletedAccount {
@@ -62,12 +64,14 @@ export function DeleteAccount({
   username,
   email,
   hasPassword,
+  twoFactorEnabled,
 }: DeleteAccountProps) {
   const router = useRouter();
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const [confirmUsername, setConfirmUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [otp, setOtp] = useState('');
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const [deleting, setDeleting] = useState(false);
@@ -102,6 +106,7 @@ export function DeleteAccount({
     if (!next) {
       setConfirmUsername('');
       setPassword('');
+      setOtp('');
       setSentTo(null);
     }
   }
@@ -110,6 +115,7 @@ export function DeleteAccount({
     const formData = new FormData();
     formData.set('confirmUsername', confirmUsername);
     formData.set('password', password);
+    if (twoFactorEnabled) formData.set('otp', otp.trim());
 
     setDeleting(true);
     startTransition(async () => {
@@ -135,7 +141,10 @@ export function DeleteAccount({
   }
 
   const canSubmit = hasPassword
-    ? confirmUsername === username && password.length > 0 && !isPending
+    ? confirmUsername === username &&
+      password.length > 0 &&
+      (!twoFactorEnabled || otp.trim().length > 0) &&
+      !isPending
     : confirmUsername === username && !isPending;
 
   function handleRequestLink() {
@@ -251,15 +260,33 @@ export function DeleteAccount({
               </div>
 
               {hasPassword ? (
-                <div className="space-y-2">
-                  <Label htmlFor="delete-password">Your password</Label>
-                  <PasswordInput
-                    id="delete-password"
-                    value={password}
-                    onChange={(event) => setPassword(event.target.value)}
-                    autoComplete="current-password"
-                  />
-                </div>
+                <>
+                  <div className="space-y-2">
+                    <Label htmlFor="delete-password">Your password</Label>
+                    <PasswordInput
+                      id="delete-password"
+                      value={password}
+                      onChange={(event) => setPassword(event.target.value)}
+                      autoComplete="current-password"
+                    />
+                  </div>
+                  {twoFactorEnabled && (
+                    <div className="space-y-2">
+                      <Label htmlFor="delete-otp">Authentication code</Label>
+                      <Input
+                        id="delete-otp"
+                        value={otp}
+                        onChange={(event) => setOtp(event.target.value)}
+                        inputMode="text"
+                        autoComplete="one-time-code"
+                        placeholder="123456 or recovery code"
+                      />
+                      <p className="text-xs text-muted-foreground">
+                        Required because two-factor authentication is on.
+                      </p>
+                    </div>
+                  )}
+                </>
               ) : (
                 <div className="space-y-2">
                   <p className="text-sm text-muted-foreground">

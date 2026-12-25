@@ -360,6 +360,40 @@ export function accountDeleteConfirmEmail({
   };
 }
 
+/**
+ * Security notice sent when repeated failed password attempts lock the
+ * account, so the owner learns and can reset the password to lift the lock.
+ */
+export function accountLockedEmail({
+  username,
+  lockedUntil,
+  lockedAt = new Date(),
+}: {
+  username: string | null | undefined;
+  lockedUntil: Date;
+  lockedAt?: Date;
+}): EmailTemplate {
+  const when = formatUtc(lockedAt);
+  const until = formatUtc(lockedUntil);
+  const resetUrl = `${getSiteUrl()}/forgot-password`;
+
+  const { html, text } = renderEmail({
+    heading: 'Your account is temporarily locked',
+    intro: `Hi ${displayName(username)}, we locked your Platinum Showcase account on ${when} UTC after too many failed password attempts. It unlocks automatically at ${until} UTC.`,
+    ctaLabel: 'Reset my password',
+    ctaUrl: resetUrl,
+    outro:
+      'If you did not try to sign in, reset your password now. Resetting it lifts the lock immediately.',
+    preheader: 'Your Platinum Showcase account is temporarily locked.',
+  });
+
+  return {
+    subject: 'Your Platinum Showcase account is temporarily locked',
+    html,
+    text,
+  };
+}
+
 /** Best-effort record sent after the account and its plates are gone. */
 export function accountDeletedEmail({
   username,
