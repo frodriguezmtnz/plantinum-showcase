@@ -89,7 +89,6 @@ describe.skipIf(!url)('hunter-discovery.ts — Postgres integration', () => {
         plate(`it-disc-${stamp}-shared-game`, u.sharedGame, baseGameId, sharedGameName, 1),
         plate(`it-disc-${stamp}-hidden-game`, u.hiddenShared, baseGameId, sharedGameName, 500, 'HIDDEN'),
         plate(`it-disc-${stamp}-popular-game`, u.popular, baseGameId + 1, `Popular Game ${stamp}`, 100),
-        plate(`it-disc-${stamp}-empty-game`, u.empty, baseGameId + 2, `Other Game ${stamp}`, 0),
       ],
     });
   });
