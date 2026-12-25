@@ -1,8 +1,10 @@
 'use client';
 
 import { Button } from '@/components/ui/button';
+import * as Sentry from '@sentry/nextjs';
 import { AlertTriangle } from 'lucide-react';
 import Link from 'next/link';
+import { useEffect } from 'react';
 
 export default function ErrorPage({
   error,
@@ -12,6 +14,10 @@ export default function ErrorPage({
   reset: () => void;
 }) {
   console.error(error);
+
+  useEffect(() => {
+    Sentry.captureException(error);
+  }, [error]);
 
   return (
     <div className="container flex min-h-[60vh] flex-col items-center justify-center text-center py-16">
