@@ -61,6 +61,63 @@ export function getCurrentPeriod(date: Date = new Date()): string {
   return `${year}-${month}`;
 }
 
+const MADRID_WALL_FORMATTER = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'Europe/Madrid',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+});
+
+/** Offset of Europe/Madrid from UTC at a given instant, in milliseconds. */
+function madridOffsetMs(instant: Date): number {
+  const parts = MADRID_WALL_FORMATTER.formatToParts(instant);
+  const get = (type: Intl.DateTimeFormatPartTypes) =>
+    Number(parts.find((part) => part.type === type)?.value);
+  const asUtc = Date.UTC(
+    get('year'),
+    get('month') - 1,
+    get('day'),
+    get('hour'),
+    get('minute'),
+    get('second'),
+  );
+  return asUtc - instant.getTime();
+}
+
+/** The UTC instant of 00:00 on the first day of a Madrid calendar month. */
+function madridMonthStartUtc(year: number, month: number): Date {
+  const wallClock = Date.UTC(year, month - 1, 1);
+  let instant = new Date(wallClock - madridOffsetMs(new Date(wallClock)));
+  // Re-evaluate once: the offset at the resolved instant can differ around a
+  // DST transition (Madrid changes at 02:00, but keep this generic).
+  const refined = wallClock - madridOffsetMs(instant);
+  if (refined !== instant.getTime()) instant = new Date(refined);
+  return instant;
+}
+
+/**
+ * UTC range [start, end) covering the current Europe/Madrid calendar month.
+ * SQL filters on `createdAt` can use it directly without loading rows.
+ */
+export function getPeriodBounds(date: Date = new Date()): {
+  start: Date;
+  end: Date;
+} {
+  const parts = PERIOD_FORMATTER.formatToParts(date);
+  const year = Number(parts.find((part) => part.type === 'year')?.value);
+  const month = Number(parts.find((part) => part.type === 'month')?.value);
+  const nextYear = month === 12 ? year + 1 : year;
+  const nextMonth = month === 12 ? 1 : month + 1;
+  return {
+    start: madridMonthStartUtc(year, month),
+    end: madridMonthStartUtc(nextYear, nextMonth),
+  };
+}
+
 /** Move a "YYYY-MM" period by whole months (negative goes back). */
 export function shiftPeriod(period: string, delta: number): string {
   const [year, month] = period.split('-').map(Number);

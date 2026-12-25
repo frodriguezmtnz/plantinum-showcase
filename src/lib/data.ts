@@ -6,7 +6,7 @@ import {
   toProfileLinkView,
   type ProfileLinkView,
 } from "@/lib/profile-links";
-import { getCurrentPeriod, shiftPeriod } from "@/lib/period";
+import { getCurrentPeriod, getPeriodBounds, shiftPeriod } from "@/lib/period";
 import { aheadOfPercent } from "@/lib/standing";
 import {
   PROFILE_PAGE_SIZE,
@@ -652,13 +652,10 @@ export async function getProfileGalleryItems(options: {
 
 /** Uploads created by the user in the current Europe/Madrid calendar month. */
 export async function countUploadsInCurrentPeriod(userId: string): Promise<number> {
-  const since = new Date(Date.now() - 35 * 24 * 60 * 60 * 1000);
-  const rows = await prisma.platinum.findMany({
-    where: { userId, createdAt: { gte: since } },
-    select: { createdAt: true },
+  const { start, end } = getPeriodBounds();
+  return prisma.platinum.count({
+    where: { userId, createdAt: { gte: start, lt: end } },
   });
-  const period = getCurrentPeriod();
-  return rows.filter((r) => getCurrentPeriod(r.createdAt) === period).length;
 }
 
 export async function getHallOfFame(

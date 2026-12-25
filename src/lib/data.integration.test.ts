@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { getCurrentPeriod } from '@/lib/period';
+import { getCurrentPeriod, getPeriodBounds } from '@/lib/period';
 
 /**
  * Postgres integration suite for the data layer. It only runs when
@@ -329,6 +329,22 @@ describe.skipIf(!url)('data.ts — Postgres integration', () => {
     expect(await data.countUploadsInCurrentPeriod(u.alice)).toBe(1);
     expect(await data.countUploadsInCurrentPeriod(u.bob)).toBe(0);
     expect(await data.countUploadsInCurrentPeriod(u.carol)).toBe(0);
+  });
+
+  it('excludes uploads just outside the Madrid month bounds', async () => {
+    const { start, end } = getPeriodBounds();
+    const outsideIds = [`${p.a}-before`, `${p.a}-next`];
+    await prisma.platinum.createMany({
+      data: [
+        { ...platinum(outsideIds[0]!, u.alice, 'Before Period', 'PS5', 0, 0, null, '2026-01-01'), createdAt: new Date(start.getTime() - 1) },
+        { ...platinum(outsideIds[1]!, u.alice, 'Next Period', 'PS5', 0, 0, null, '2026-01-01'), createdAt: end },
+      ],
+    });
+    try {
+      expect(await data.countUploadsInCurrentPeriod(u.alice)).toBe(1);
+    } finally {
+      await prisma.platinum.deleteMany({ where: { id: { in: outsideIds } } });
+    }
   });
 
   it('reads the latest closed month from the live vote ledger', async () => {
