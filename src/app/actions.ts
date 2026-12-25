@@ -1237,13 +1237,16 @@ export async function toggleVoteForPlatinum(
   const period = getCurrentPeriod();
 
   // A new calendar month starts a fresh race: freeze the month that just
-  // closed the first time anyone touches voting. Best-effort on purpose — a
-  // snapshot failure must never break the vote itself.
-  try {
-    await ensureSnapshots();
-  } catch {
-    // Ignored: the next vote (or the backfill script) will retry.
-  }
+  // closed the first time anyone touches voting. Runs after the response so
+  // it never adds latency to the vote; best-effort on purpose — a snapshot
+  // failure must never break the vote itself.
+  after(async () => {
+    try {
+      await ensureSnapshots();
+    } catch {
+      // Ignored: the next vote (or the backfill script) will retry.
+    }
+  });
 
   const existingVote = await prisma.vote.findUnique({
     where: { userId_platinumId: { userId, platinumId } },
