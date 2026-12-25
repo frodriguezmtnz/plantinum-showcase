@@ -34,6 +34,7 @@ describe.skipIf(!url)('data.ts — Postgres integration', () => {
   // A far-past, test-only period: never collides with real history and is
   // always behind the current Madrid month, so it is a closed race.
   const closedPeriod = '2020-01';
+  const archivePeriod = '2020-02';
 
   const platinum = (
     id: string,
@@ -112,7 +113,9 @@ describe.skipIf(!url)('data.ts — Postgres integration', () => {
     await prisma.vote.deleteMany({ where: { platinumId: { in: Object.values(p) } } });
     // Snapshots have no FK, so the frozen rows for the test period are cleared
     // explicitly — this runs only against the dedicated test database.
-    await prisma.monthlyResult.deleteMany({ where: { period: closedPeriod } });
+    await prisma.monthlyResult.deleteMany({
+      where: { period: { in: [closedPeriod, archivePeriod] } },
+    });
     await prisma.platinum.deleteMany({ where: { id: { in: Object.values(p) } } });
     await prisma.user.deleteMany({ where: { id: { in: Object.values(u) } } });
     await prisma.$disconnect();
@@ -347,6 +350,72 @@ describe.skipIf(!url)('data.ts — Postgres integration', () => {
     const latest = await history.getLatestClosedRanking(5);
     expect(latest?.period).toBe(closedPeriod);
     expect(latest?.entries[0]?.id).toBe(p.c);
+  });
+
+  it('lists frozen periods newest first and keeps ranks when a plate is gone', async () => {
+    await history.ensureSnapshots();
+    await prisma.monthlyResult.createMany({
+      data: [
+        {
+          period: archivePeriod,
+          rank: 1,
+          votes: 9,
+          platinumId: p.a,
+          gameName: 'Alpha Archive',
+          imageUrl: `https://example.test/${p.a}.avif`,
+          imageHint: 'test',
+          width: 1600,
+          height: 900,
+          platform: 'PS4',
+          isSpoiler: false,
+          username: `it_alice_${stamp}`,
+          avatarUrl: '',
+        },
+        {
+          period: archivePeriod,
+          rank: 2,
+          votes: 7,
+          platinumId: null,
+          gameName: 'Deleted Archive',
+          imageUrl: 'https://example.test/deleted.avif',
+          imageHint: 'test',
+          width: 1600,
+          height: 900,
+          platform: 'PS5',
+          isSpoiler: false,
+          username: `it_bob_${stamp}`,
+          avatarUrl: '',
+        },
+        {
+          period: archivePeriod,
+          rank: 3,
+          votes: 5,
+          platinumId: p.b,
+          gameName: 'Spoiler Archive',
+          imageUrl: `https://example.test/${p.b}.avif`,
+          imageHint: 'test',
+          width: 1600,
+          height: 900,
+          platform: 'PS5',
+          isSpoiler: true,
+          username: `it_carol_${stamp}`,
+          avatarUrl: '',
+        },
+      ],
+      skipDuplicates: true,
+    });
+
+    const periods = await history.getArchivedPeriods();
+    expect([...periods].sort().reverse()).toEqual(periods);
+    expect(periods).toContain(archivePeriod);
+    expect(periods).toContain(closedPeriod);
+
+    const ranking = await history.getArchivedRanking(archivePeriod, 10);
+    expect(ranking.entries.map((entry) => ({ id: entry.id, rank: entry.rank }))).toEqual([
+      { id: p.a, rank: 1 },
+      { id: p.b, rank: 3 },
+    ]);
+    expect(ranking.entries[1]?.isSpoiler).toBe(true);
   });
 
   it('fills from the all-time most-voted, spoiler-free pool', async () => {
