@@ -52,6 +52,18 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
+        // Public assets are unversioned, so keep a moderate TTL instead of
+        // immutable: repeat visits skip revalidation but a brand swap still
+        // propagates without a deploy-specific cache bust.
+        source: '/assets/:path*',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'public, max-age=604800, stale-while-revalidate=86400',
+          },
+        ],
+      },
+      {
         source: '/(.*)',
         headers: securityHeaders,
       },
