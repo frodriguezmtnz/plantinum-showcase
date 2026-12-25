@@ -27,3 +27,21 @@ export function canServeStoredImage(
   if (viewer.isModerator) return true;
   return plates.some((plate) => plate.userId === viewer.id);
 }
+
+/**
+ * Whether a request for the pixelated variant must return the mosaic.
+ *
+ * Public images always pixelate on demand: their original is already public
+ * at the base URL, so there is no session to check and no bypass for
+ * moderators. Private images keep the moderator bypass so they can judge the
+ * untouched screenshot.
+ */
+export function shouldPixelateImage(options: {
+  isPublic: boolean;
+  wantsPixel: boolean;
+  viewerIsModerator: boolean;
+}): boolean {
+  if (!options.wantsPixel) return false;
+  if (options.isPublic) return true;
+  return !options.viewerIsModerator;
+}

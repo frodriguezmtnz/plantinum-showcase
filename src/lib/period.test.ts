@@ -6,6 +6,7 @@ import {
   formatPeriodShortLabel,
   getArchiveNeighbors,
   getCurrentPeriod,
+  getPeriodBounds,
   getPreviousPeriod,
   isPeriodKey,
   monthYearLabel,
@@ -152,6 +153,45 @@ describe('monthYearLabel', () => {
   it('rolls over at Madrid midnight, not UTC midnight', () => {
     expect(monthYearLabel(new Date('2026-11-30T23:30:00Z'))).toBe('December 2026');
     expect(monthYearLabel(new Date('2026-12-31T23:30:00Z'))).toBe('January 2027');
+  });
+});
+
+describe('getPeriodBounds', () => {
+  it('bounds a winter month in UTC (Madrid is UTC+1)', () => {
+    const { start, end } = getPeriodBounds(new Date('2026-01-15T12:00:00Z'));
+    expect(start.toISOString()).toBe('2025-12-31T23:00:00.000Z');
+    expect(end.toISOString()).toBe('2026-01-31T23:00:00.000Z');
+  });
+
+  it('bounds a summer month in UTC (Madrid is UTC+2)', () => {
+    const { start, end } = getPeriodBounds(new Date('2026-07-15T12:00:00Z'));
+    expect(start.toISOString()).toBe('2026-06-30T22:00:00.000Z');
+    expect(end.toISOString()).toBe('2026-07-31T22:00:00.000Z');
+  });
+
+  it('handles the DST switch months (March and October)', () => {
+    const march = getPeriodBounds(new Date('2026-03-15T12:00:00Z'));
+    expect(march.start.toISOString()).toBe('2026-02-28T23:00:00.000Z');
+    expect(march.end.toISOString()).toBe('2026-03-31T22:00:00.000Z');
+
+    const october = getPeriodBounds(new Date('2026-10-15T12:00:00Z'));
+    expect(october.start.toISOString()).toBe('2026-09-30T22:00:00.000Z');
+    expect(october.end.toISOString()).toBe('2026-10-31T23:00:00.000Z');
+  });
+
+  it('rolls the end over the year boundary', () => {
+    const { start, end } = getPeriodBounds(new Date('2026-12-31T22:30:00Z'));
+    expect(start.toISOString()).toBe('2026-11-30T23:00:00.000Z');
+    expect(end.toISOString()).toBe('2026-12-31T23:00:00.000Z');
+  });
+
+  it('agrees with getCurrentPeriod at the Madrid month edge', () => {
+    const justBefore = new Date('2026-01-31T22:59:59Z');
+    const justAfter = new Date('2026-01-31T23:00:00Z');
+    expect(getCurrentPeriod(justBefore)).toBe('2026-01');
+    expect(getCurrentPeriod(justAfter)).toBe('2026-02');
+    expect(getPeriodBounds(justBefore).end.toISOString()).toBe(justAfter.toISOString());
+    expect(getPeriodBounds(justAfter).start.toISOString()).toBe(justAfter.toISOString());
   });
 });
 

@@ -293,8 +293,10 @@ model Platinum {
 
   @@unique([userId, hash])
   @@index([gameId])
+  @@index([hash])
   @@index([monthlyVotesMonth, monthlyVotes])
   @@index([moderationStatus])
+  @@index([userId, createdAt])
   @@index([userId, platinumDate(sort: Desc)])
   @@index([userId, moderationStatus, platinumDate(sort: Desc)])
 }

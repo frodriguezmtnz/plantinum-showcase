@@ -43,6 +43,12 @@ const nextConfig: NextConfig = {
       bodySizeLimit: '4500kb',
     },
   },
+  async rewrites() {
+    return [
+      // generateSitemaps does not emit an index at /sitemap.xml.
+      { source: '/sitemap.xml', destination: '/api/sitemap-index' },
+    ];
+  },
   async headers() {
     return [
       {
