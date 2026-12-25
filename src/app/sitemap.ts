@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { prisma } from "@/lib/prisma";
+import { getArchivedPeriods } from "@/lib/history";
 import { getSiteUrl } from "@/lib/site";
 
 export const revalidate = 3600;
@@ -29,21 +30,29 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   // Only profiles with at least one public plate: accounts with nothing to show
   // are thin/empty pages for search engines.
-  const users = await prisma.user.findMany({
-    where: {
-      username: { not: null },
-      platinums: { some: { moderationStatus: "PUBLISHED" } },
-    },
-    select: { username: true, createdAt: true, usernameChangedAt: true },
-    orderBy: { createdAt: "desc" },
-    take: 5000,
-  });
+  const [users, archivedPeriods] = await Promise.all([
+    prisma.user.findMany({
+      where: {
+        username: { not: null },
+        platinums: { some: { moderationStatus: "PUBLISHED" } },
+      },
+      select: { username: true, createdAt: true, usernameChangedAt: true },
+      orderBy: { createdAt: "desc" },
+      take: 5000,
+    }),
+    getArchivedPeriods(),
+  ]);
 
   return [
     ...staticRoutes.map((route) => ({
       url: `${base}${route.path}`,
       changeFrequency: route.changeFrequency,
       priority: route.priority,
+    })),
+    ...archivedPeriods.map((period) => ({
+      url: `${base}/hall-of-fame/${period}`,
+      changeFrequency: "monthly" as const,
+      priority: 0.5,
     })),
     ...users.flatMap((user) =>
       user.username

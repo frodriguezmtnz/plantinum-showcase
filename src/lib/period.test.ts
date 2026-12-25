@@ -4,8 +4,10 @@ import {
   daysUntilMonthEnd,
   formatPeriodLabel,
   formatPeriodShortLabel,
+  getArchiveNeighbors,
   getCurrentPeriod,
   getPreviousPeriod,
+  isPeriodKey,
   monthYearLabel,
   shiftPeriod,
 } from '@/lib/period';
@@ -31,6 +33,51 @@ describe('getCurrentPeriod', () => {
 
   it('zero-pads single-digit months', () => {
     expect(getCurrentPeriod(new Date('2026-03-01T12:00:00Z'))).toBe('2026-03');
+  });
+});
+
+describe('isPeriodKey', () => {
+  it('accepts well-formed YYYY-MM keys', () => {
+    expect(isPeriodKey('2026-01')).toBe(true);
+    expect(isPeriodKey('2026-12')).toBe(true);
+  });
+
+  it('rejects malformed or out-of-range months', () => {
+    expect(isPeriodKey('2026-00')).toBe(false);
+    expect(isPeriodKey('2026-13')).toBe(false);
+    expect(isPeriodKey('2026-1')).toBe(false);
+    expect(isPeriodKey('26-01')).toBe(false);
+    expect(isPeriodKey('2026-01-01')).toBe(false);
+    expect(isPeriodKey('../2026-01')).toBe(false);
+  });
+});
+
+describe('getArchiveNeighbors', () => {
+  const periods = ['2026-11', '2026-10', '2026-08'];
+
+  it('returns the adjacent snapshots, skipping missing months', () => {
+    expect(getArchiveNeighbors(periods, '2026-10')).toEqual({
+      newer: '2026-11',
+      older: '2026-08',
+    });
+  });
+
+  it('returns null at both ends of the archive', () => {
+    expect(getArchiveNeighbors(periods, '2026-11')).toEqual({
+      newer: null,
+      older: '2026-10',
+    });
+    expect(getArchiveNeighbors(periods, '2026-08')).toEqual({
+      newer: '2026-10',
+      older: null,
+    });
+  });
+
+  it('returns nulls when the period is not archived', () => {
+    expect(getArchiveNeighbors(periods, '2026-09')).toEqual({
+      newer: null,
+      older: null,
+    });
   });
 });
 

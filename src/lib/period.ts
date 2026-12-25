@@ -31,6 +31,29 @@ const MADRID_MONTH_YEAR_FORMATTER = new Intl.DateTimeFormat('en-US', {
   year: 'numeric',
 });
 
+const PERIOD_KEY_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+/** True for a well-formed "YYYY-MM" period key. */
+export function isPeriodKey(value: string): boolean {
+  return PERIOD_KEY_PATTERN.test(value);
+}
+
+/**
+ * Neighbours of a period inside a newest-first list (as returned by
+ * `getArchivedPeriods`). Months without a snapshot are skipped on purpose.
+ */
+export function getArchiveNeighbors(
+  periods: string[],
+  period: string,
+): { newer: string | null; older: string | null } {
+  const index = periods.indexOf(period);
+  if (index === -1) return { newer: null, older: null };
+  return {
+    newer: index > 0 ? periods[index - 1]! : null,
+    older: index < periods.length - 1 ? periods[index + 1]! : null,
+  };
+}
+
 export function getCurrentPeriod(date: Date = new Date()): string {
   const parts = PERIOD_FORMATTER.formatToParts(date);
   const year = parts.find((part) => part.type === 'year')?.value;
