@@ -19,7 +19,8 @@ export function HeroTrophySkyline({ className }: { className?: string }) {
         fill
         sizes="100vw"
         unoptimized
-        fetchPriority="low"
+        preload
+        fetchPriority="high"
         className="hero-skyline-art hm-skyline"
       />
     </div>

@@ -5,7 +5,9 @@ import { Skeleton } from '@/components/ui/skeleton';
 // own card-grid skeletons.
 export default function Loading() {
   return (
-    <div className="container py-10 md:py-16">
+    // Reserve the viewport so the footer stays below the fold while the real
+    // page streams in; otherwise it starts high and jumps down, causing CLS.
+    <div className="container min-h-[calc(100dvh-4rem)] py-10 md:py-16">
       <div className="mx-auto max-w-2xl space-y-4 text-center">
         <Skeleton className="mx-auto h-3 w-24" />
         <Skeleton className="mx-auto h-10 w-3/4" />
