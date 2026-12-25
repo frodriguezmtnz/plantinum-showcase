@@ -52,7 +52,7 @@ export interface User {
   avatarUrl: string;
 }
 
-interface PlatinumRecord {
+export interface PlatinumRecord {
   id: string;
   hash: string;
   title: string | null;
@@ -113,7 +113,7 @@ export const toUserView = (u: UserRecord): User => ({
   avatarUrl: u.image ?? generatedAvatarUrl(u.username ?? u.id),
 });
 
-async function attachVoteStatus(
+export async function attachVoteStatus(
   platinums: PlatinumRecord[],
   currentUserId?: string,
 ): Promise<Platinum[]> {

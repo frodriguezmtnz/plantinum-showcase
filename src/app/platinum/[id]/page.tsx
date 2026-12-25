@@ -20,6 +20,7 @@ import { absoluteAssetUrl, canonicalUrl } from '@/lib/seo';
 import { cn } from '@/lib/utils';
 import { SocialShare } from './SocialShare';
 import { RelatedPlatinums } from '@/components/shared/related-platinums';
+import { gamePath } from '@/lib/game-pages';
 
 type Props = {
   params: Promise<{ id: string }>;
@@ -205,7 +206,16 @@ export default async function PlatinumDetailPage({ params }: { params: Promise<{
                 </div>
                 {platinum.title && platinum.title !== platinum.gameName && (
                   <p className="-mt-3 mb-4 text-sm text-muted-foreground break-words">
-                    {platinum.gameName}
+                    {platinum.gameId ? (
+                      <Link
+                        href={gamePath(platinum.gameId)}
+                        className="transition-colors hover:text-primary hover:underline"
+                      >
+                        {platinum.gameName}
+                      </Link>
+                    ) : (
+                      platinum.gameName
+                    )}
                   </p>
                 )}
                 {user && (

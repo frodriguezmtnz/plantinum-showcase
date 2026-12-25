@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
 import { auth } from '@/auth';
 import { getPlatinumsForSameGame, getUsersByIds } from '@/lib/data';
+import { gamePath } from '@/lib/game-pages';
 import { PlatinumCard } from '@/components/shared/platinum-card';
 
 interface RelatedPlatinumsProps {
@@ -46,7 +47,7 @@ export async function RelatedPlatinums({
           </p>
         </div>
         <Link
-          href={`/explore?q=${encodeURIComponent(gameName)}`}
+          href={gameId ? gamePath(gameId) : `/explore?q=${encodeURIComponent(gameName)}`}
           className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary transition-colors hover:text-primary/80"
         >
           See all

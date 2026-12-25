@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 import { prisma } from "@/lib/prisma";
 import { getArchivedPeriods } from "@/lib/history";
+import { gamePath, getPublicGameIds } from "@/lib/game-pages";
 import { getSiteUrl } from "@/lib/site";
 
 export const revalidate = 3600;
@@ -32,14 +33,16 @@ const PUBLIC_PROFILE_WHERE = {
 };
 
 export async function generateSitemaps() {
-  const [platinumCount, profileCount] = await Promise.all([
+  const [platinumCount, profileCount, games] = await Promise.all([
     prisma.platinum.count({ where: PUBLIC_PLATINUM_WHERE }),
     prisma.user.count({ where: PUBLIC_PROFILE_WHERE }),
+    getPublicGameIds(),
   ]);
   const chunks = Math.max(
     1,
     Math.ceil(platinumCount / PAGE_SIZE),
     Math.ceil(profileCount / PAGE_SIZE),
+    Math.ceil(games.length / PAGE_SIZE),
   );
   return Array.from({ length: chunks }, (_, id) => ({ id }));
 }
@@ -52,7 +55,7 @@ export default async function sitemap(props: {
   const skip = page * PAGE_SIZE;
   const base = getSiteUrl();
 
-  const [platinums, users, archivedPeriods] = await Promise.all([
+  const [platinums, users, games, archivedPeriods] = await Promise.all([
     prisma.platinum.findMany({
       where: PUBLIC_PLATINUM_WHERE,
       select: { id: true, platinumDate: true },
@@ -67,8 +70,10 @@ export default async function sitemap(props: {
       skip,
       take: PAGE_SIZE,
     }),
+    getPublicGameIds(),
     page === 0 ? getArchivedPeriods() : Promise.resolve([]),
   ]);
+  const gamePage = games.slice(skip, skip + PAGE_SIZE);
 
   return [
     ...(page === 0
@@ -100,6 +105,12 @@ export default async function sitemap(props: {
       lastModified: platinum.platinumDate,
       changeFrequency: "monthly" as const,
       priority: 0.6,
+    })),
+    ...gamePage.map((game) => ({
+      url: `${base}${gamePath(game.gameId)}`,
+      ...(game.lastModified ? { lastModified: game.lastModified } : {}),
+      changeFrequency: "weekly" as const,
+      priority: 0.5,
     })),
   ];
 }
