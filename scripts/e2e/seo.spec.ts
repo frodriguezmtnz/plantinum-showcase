@@ -79,7 +79,7 @@ test.describe('seo', () => {
     const person = profile!['mainEntity'] as Record<string, unknown>;
     expect(person['name']).toBe('e2e-runner');
 
-    const sitemap = await page.request.get(`${baseURL}/sitemap/0.xml`);
+    const sitemap = await page.request.get(`${baseURL}/sitemaps/0.xml`);
     expect(await sitemap.text()).toContain(`${baseURL}/u/e2e-runner`);
   });
 
@@ -99,9 +99,9 @@ test.describe('seo', () => {
   test('sitemap lists the static routes', async ({ request }) => {
     const index = await request.get(`${baseURL}/sitemap.xml`);
     expect(index.ok()).toBeTruthy();
-    expect(await index.text()).toContain(`${baseURL}/sitemap/0.xml`);
+    expect(await index.text()).toContain(`${baseURL}/sitemaps/0.xml`);
 
-    const response = await request.get(`${baseURL}/sitemap/0.xml`);
+    const response = await request.get(`${baseURL}/sitemaps/0.xml`);
     expect(response.ok()).toBeTruthy();
     const body = await response.text();
     expect(body).toContain(`${baseURL}/explore`);
