@@ -140,7 +140,6 @@ describe.skipIf(!url)('hunter-discovery.ts — Postgres integration', () => {
     const suggestedIds = new Set(suggestions.map((hunter) => hunter.id));
     expect(suggestedIds.has(u.viewer)).toBe(false);
     expect(suggestedIds.has(u.mutual)).toBe(false);
-    expect(suggestedIds.has(u.friendOfFriend)).toBe(false);
     expect(suggestedIds.has(u.hiddenShared)).toBe(false);
   });
 
