@@ -8,6 +8,7 @@ import {
   getCurrentPeriod,
   getPeriodBounds,
   getPreviousPeriod,
+  getYearBounds,
   isPeriodKey,
   monthYearLabel,
   shiftPeriod,
@@ -192,6 +193,40 @@ describe('getPeriodBounds', () => {
     expect(getCurrentPeriod(justAfter)).toBe('2026-02');
     expect(getPeriodBounds(justBefore).end.toISOString()).toBe(justAfter.toISOString());
     expect(getPeriodBounds(justAfter).start.toISOString()).toBe(justAfter.toISOString());
+  });
+});
+
+describe('getYearBounds', () => {
+  it('bounds a winter year in UTC (Madrid is UTC+1 at both edges)', () => {
+    const { start, end } = getYearBounds(2026);
+    expect(start.toISOString()).toBe('2025-12-31T23:00:00.000Z');
+    expect(end.toISOString()).toBe('2026-12-31T23:00:00.000Z');
+  });
+
+  it('spans 365 days in a common year and 366 in a leap year across DST switches', () => {
+    const common = getYearBounds(2026);
+    expect(common.end.getTime() - common.start.getTime()).toBe(
+      365 * 24 * 60 * 60 * 1000,
+    );
+
+    const leap = getYearBounds(2028);
+    expect(leap.start.toISOString()).toBe('2027-12-31T23:00:00.000Z');
+    expect(leap.end.toISOString()).toBe('2028-12-31T23:00:00.000Z');
+    expect(leap.end.getTime() - leap.start.getTime()).toBe(
+      366 * 24 * 60 * 60 * 1000,
+    );
+  });
+
+  it('agrees with getCurrentPeriod at the Madrid year edge', () => {
+    const justBefore = new Date('2026-12-31T22:59:59.999Z');
+    const justAfter = new Date('2026-12-31T23:00:00.000Z');
+
+    expect(getCurrentPeriod(justBefore)).toBe('2026-12');
+    expect(getCurrentPeriod(justAfter)).toBe('2027-01');
+    expect(getYearBounds(2026).end.toISOString()).toBe(justAfter.toISOString());
+    expect(getYearBounds(2027).start.toISOString()).toBe(
+      justAfter.toISOString(),
+    );
   });
 });
 

@@ -118,6 +118,22 @@ export function getPeriodBounds(date: Date = new Date()): {
   };
 }
 
+/**
+ * UTC range [start, end) covering a full Europe/Madrid calendar year:
+ * 1 January 00:00 Madrid time through 1 January 00:00 the next year. Madrid
+ * starts every year on winter time (UTC+1), so the bounds are DST-safe even
+ * though DST changes inside the range.
+ */
+export function getYearBounds(year: number): {
+  start: Date;
+  end: Date;
+} {
+  return {
+    start: madridMonthStartUtc(year, 1),
+    end: madridMonthStartUtc(year + 1, 1),
+  };
+}
+
 /** Move a "YYYY-MM" period by whole months (negative goes back). */
 export function shiftPeriod(period: string, delta: number): string {
   const [year, month] = period.split('-').map(Number);
