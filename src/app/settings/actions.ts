@@ -398,6 +398,43 @@ export async function updateUsername(
   return { success: true, username, changedAt: changedAt.toISOString() };
 }
 
+/**
+ * Post-upload avatar screening. Runs in `after()` so a slow classifier never
+ * blocks Settings. UNSAFE clears the avatar atomically (only if it is still the
+ * one we just stored); REVIEW or an outage stays fail-open as before.
+ */
+async function screenAvatarAfterUpload(
+  userId: string,
+  image: string,
+  processed: Buffer,
+) {
+  try {
+    const hash = createHash("sha256").update(processed).digest("hex");
+    const triage = await triageImageHash({
+      hash: `avatar:${hash}`,
+      data: processed,
+      mimeType: "image/avif",
+      kind: "avatar",
+    });
+    if (triage.verdict?.label !== "UNSAFE") return;
+
+    const cleared = await prisma.user.updateMany({
+      where: { id: userId, image },
+      data: { image: null },
+    });
+    if (cleared.count === 0) return;
+
+    revalidatePath("/", "layout");
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { username: true },
+    });
+    revalidateProfile(user?.username ?? null);
+  } catch (error) {
+    console.warn("[settings] avatar screening failed", error);
+  }
+}
+
 /** Square AVIF avatar, one stable key per account (overwrite replaces it). */
 export async function updateAvatar(
   formData: FormData,
@@ -445,35 +482,6 @@ export async function updateAvatar(
     return { success: false, error: "The file is not a valid image." };
   }
 
-  // Screen the image that will actually be published, not the raw upload.
-  // Fail-open on purpose (product decision): UNSAFE is always rejected, but a
-  // REVIEW verdict or a classifier outage keeps the upload and shows a warning.
-  let verdict: { label: string } | null = null;
-  try {
-    const hash = createHash("sha256").update(processed).digest("hex");
-    const triage = await triageImageHash({
-      hash: `avatar:${hash}`,
-      data: processed,
-      mimeType: "image/avif",
-      kind: "avatar",
-    });
-    verdict = triage.verdict;
-  } catch (error) {
-    console.warn("[settings] avatar screening failed", error);
-  }
-
-  if (verdict?.label === "UNSAFE") {
-    return {
-      success: false,
-      error: "That image cannot be used as an avatar.",
-    };
-  }
-
-  const warning =
-    !verdict || verdict.label === "REVIEW"
-      ? "We could not fully verify this avatar, so it may be reviewed later."
-      : undefined;
-
   try {
     await putImage(avatarImageKey(userId), processed);
   } catch (error) {
@@ -488,9 +496,12 @@ export async function updateAvatar(
     select: { username: true },
   });
 
+  // Screen the stored bytes after responding; an UNSAFE verdict reverts it.
+  after(() => screenAvatarAfterUpload(userId, image, processed));
+
   revalidateProfile(user.username);
   revalidatePath("/", "layout");
-  return { success: true, image, warning };
+  return { success: true, image };
 }
 
 /** Removes the stored object and falls back to the generated avatar. */

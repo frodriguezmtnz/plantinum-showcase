@@ -30,6 +30,7 @@ import { platinumMetaInputSchema, reportSchema, watermarkPositionSchema } from "
 import { buildImageHint } from "@/lib/image-hint";
 import { getModeratorAccess } from "@/lib/roles";
 import { isStaleScreening } from "@/lib/screening-recovery";
+import { deleteUnreferencedImage } from "@/lib/upload-cleanup";
 import { getAiTriageConfig, isAiTriageConfigured, triageImageHash } from "@/lib/ai-triage";
 import {
   moderationStatusForVerdict,
@@ -476,14 +477,14 @@ export async function uploadPlatinum(formData: FormData) {
   const imageHint = buildImageHint(parsed.data.gameName);
   const screeningEnabled = isAiTriageConfigured();
 
-  // Content-addressed bytes a moderator already confirmed as disallowed bypass
-  // the classifier entirely: they never go public, not even briefly.
-  const flagged = await prisma.flaggedHash.findUnique({
-    where: { hash },
-    select: { reason: true },
-  });
-
   try {
+    // Content-addressed bytes a moderator already confirmed as disallowed
+    // bypass the classifier entirely: they never go public, not even briefly.
+    const flagged = await prisma.flaggedHash.findUnique({
+      where: { hash },
+      select: { reason: true },
+    });
+
     const platinum = await prisma.platinum.create({
       data: {
         hash,
@@ -572,7 +573,10 @@ export async function uploadPlatinum(formData: FormData) {
         error: "You already have a platinum with that same screenshot.",
       };
     }
-    console.error("[upload] platinum create failed", error);
+    // The bytes were already sent to storage: drop them unless another plate
+    // (same content hash) still references the object.
+    await deleteUnreferencedImage(key, hash);
+    console.error("[upload] platinum save failed", error);
     return {
       success: false as const,
       error: "Could not save the platinum. Please try again.",
@@ -1007,17 +1011,27 @@ export async function appealPlatinum(platinumId: string, message: string) {
   };
 
   let reportId: string;
-  if (existing) {
-    const updated = await prisma.report.update({
+  try {
+    // Upsert keeps a double-click/race on the first appeal from surfacing a
+    // unique-constraint (P2002) error to the owner.
+    const saved = await prisma.report.upsert({
       where: { userId_platinumId: { userId, platinumId } },
-      data: reportData,
+      create: { userId, platinumId, ...reportData },
+      update: reportData,
+      select: { id: true },
     });
-    reportId = updated.id;
-  } else {
-    const created = await prisma.report.create({
-      data: { userId, platinumId, ...reportData },
-    });
-    reportId = created.id;
+    reportId = saved.id;
+  } catch (error) {
+    if ((error as { code?: string }).code === "P2002") {
+      const retry = await prisma.report.update({
+        where: { userId_platinumId: { userId, platinumId } },
+        data: reportData,
+        select: { id: true },
+      });
+      reportId = retry.id;
+    } else {
+      throw error;
+    }
   }
 
   await sendModerationNotice({
@@ -1306,7 +1320,8 @@ export async function toggleVoteForPlatinum(
         result.monthlyVotesMonth === period ? result.monthlyVotes : 0,
     };
   } catch (error) {
-    if ((error as { code?: string }).code === "P2002") {
+    const code = (error as { code?: string }).code;
+    if (code === "P2002") {
       const current = await prisma.platinum.findUnique({
         where: { id: platinumId },
         select: { votes: true, monthlyVotes: true, monthlyVotesMonth: true },
@@ -1317,6 +1332,24 @@ export async function toggleVoteForPlatinum(
         votes: current?.votes ?? 0,
         monthlyVotes:
           current?.monthlyVotesMonth === period ? (current?.monthlyVotes ?? 0) : 0,
+      };
+    }
+    // Two concurrent un-votes: the other request already removed the row, so
+    // report the settled "not voted" state instead of a generic failure.
+    if (code === "P2025") {
+      const current = await prisma.platinum.findUnique({
+        where: { id: platinumId },
+        select: { votes: true, monthlyVotes: true, monthlyVotesMonth: true },
+      });
+      if (!current) {
+        return { success: false, error: "This platinum does not exist." };
+      }
+      return {
+        success: true,
+        hasVoted: false,
+        votes: current.votes,
+        monthlyVotes:
+          current.monthlyVotesMonth === period ? current.monthlyVotes : 0,
       };
     }
 

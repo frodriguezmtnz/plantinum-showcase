@@ -243,4 +243,30 @@ describe.skipIf(!url)('password reset — Postgres integration', () => {
     expect(outbox[0]!.kind).toBe('password-changed');
     expect(outbox[0]!.text).toContain('2026');
   });
+
+  it('cleans up the reset token when the email cannot be sent', async () => {
+    const previous = process.env.EMAIL_TRANSPORT;
+    const smtpKeys = ['EMAIL_SMTP_HOST', 'EMAIL_SMTP_USER', 'EMAIL_SMTP_PASS'] as const;
+    const saved = smtpKeys.map((key) => process.env[key]);
+    process.env.EMAIL_TRANSPORT = 'smtp';
+    for (const key of smtpKeys) delete process.env[key];
+
+    try {
+      const result = await reset.requestPasswordReset(user.email);
+      expect(result).toEqual({ sent: false });
+      expect(
+        await prisma.emailToken.count({
+          where: { userId: user.id, kind: 'PASSWORD_RESET' },
+        }),
+      ).toBe(0);
+    } finally {
+      if (previous === undefined) delete process.env.EMAIL_TRANSPORT;
+      else process.env.EMAIL_TRANSPORT = previous;
+      smtpKeys.forEach((key, index) => {
+        const value = saved[index];
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      });
+    }
+  });
 });

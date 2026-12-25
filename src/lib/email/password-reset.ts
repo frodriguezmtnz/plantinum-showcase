@@ -63,7 +63,18 @@ export async function requestPasswordReset(
     to: user.email,
     ...template,
   });
-  return { sent: result.ok };
+  if (!result.ok) {
+    // Do not leave a reset link nobody received.
+    await prisma.emailToken.deleteMany({
+      where: {
+        userId: user.id,
+        kind: 'PASSWORD_RESET',
+        tokenHash: issued.tokenHash,
+      },
+    });
+    return { sent: false };
+  }
+  return { sent: true };
 }
 
 export async function getPasswordResetState(
