@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canServeStoredImage } from '@/lib/image-access';
+import { canServeStoredImage, shouldPixelateImage } from '@/lib/image-access';
 
 const owner = 'owner-1';
 const other = 'other-1';
@@ -45,5 +45,51 @@ describe('canServeStoredImage', () => {
         { userId: other, moderationStatus: 'PUBLISHED' },
       ]),
     ).toBe(true);
+  });
+});
+
+describe('shouldPixelateImage', () => {
+  it('returns the original when no pixel variant was requested', () => {
+    expect(
+      shouldPixelateImage({
+        isPublic: true,
+        wantsPixel: false,
+        viewerIsModerator: true,
+      }),
+    ).toBe(false);
+  });
+
+  it('always pixelates public images, even for moderators', () => {
+    expect(
+      shouldPixelateImage({
+        isPublic: true,
+        wantsPixel: true,
+        viewerIsModerator: false,
+      }),
+    ).toBe(true);
+    expect(
+      shouldPixelateImage({
+        isPublic: true,
+        wantsPixel: true,
+        viewerIsModerator: true,
+      }),
+    ).toBe(true);
+  });
+
+  it('pixelates private images for owners but keeps the moderator bypass', () => {
+    expect(
+      shouldPixelateImage({
+        isPublic: false,
+        wantsPixel: true,
+        viewerIsModerator: false,
+      }),
+    ).toBe(true);
+    expect(
+      shouldPixelateImage({
+        isPublic: false,
+        wantsPixel: true,
+        viewerIsModerator: true,
+      }),
+    ).toBe(false);
   });
 });

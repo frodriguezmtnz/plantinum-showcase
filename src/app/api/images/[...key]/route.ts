@@ -3,7 +3,10 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { getImage, isStorageConfigured } from "@/lib/b2";
 import { isModerator } from "@/lib/roles";
-import { canServeStoredImage } from "@/lib/image-access";
+import {
+  canServeStoredImage,
+  shouldPixelateImage,
+} from "@/lib/image-access";
 import { pixelateBuffer } from "@/lib/pixelate";
 import { getCachedMosaic, setCachedMosaic } from "@/lib/pixelate-cache";
 import { checkRateLimit } from "@/lib/rate-limit";
@@ -34,34 +37,40 @@ export async function GET(
   }
 
   const hash = key.slice("platinums/".length, -".avif".length);
-  const plates = await prisma.platinum.findMany({
-    where: { hash },
-    select: { userId: true, moderationStatus: true },
+  // Check for a public use first: public images skip auth() (whose jwt
+  // callback reads User on every request) and the moderator lookup entirely.
+  const published = await prisma.platinum.findFirst({
+    where: { hash, moderationStatus: "PUBLISHED" },
+    select: { id: true },
   });
-
-  const session = await auth();
-  const viewerId = session?.user?.id;
-  const isPublic = plates.some(
-    (plate) => plate.moderationStatus === "PUBLISHED",
-  );
-
+  const isPublic = published !== null;
   const wantsPixel = request.nextUrl.searchParams.get("fx") === "pixel";
-  // The moderator lookup is a DB round-trip, so it only runs when it can
-  // change the outcome: a plate that is not public, or a pixelated request.
-  const viewerIsModerator =
-    viewerId && (!isPublic || wantsPixel) ? await isModerator(viewerId) : false;
 
-  if (
-    !canServeStoredImage(plates, {
-      id: viewerId,
-      isModerator: viewerIsModerator,
-    })
-  ) {
-    return new NextResponse("Not found", { status: 404 });
+  let viewerIsModerator = false;
+  if (!isPublic) {
+    const plates = await prisma.platinum.findMany({
+      where: { hash },
+      select: { userId: true, moderationStatus: true },
+    });
+    const session = await auth();
+    const viewerId = session?.user?.id;
+    viewerIsModerator = viewerId ? await isModerator(viewerId) : false;
+
+    if (
+      !canServeStoredImage(plates, {
+        id: viewerId,
+        isModerator: viewerIsModerator,
+      })
+    ) {
+      return new NextResponse("Not found", { status: 404 });
+    }
   }
 
-  // Moderators always keep the untouched screenshot so they can judge it.
-  const pixelateResponse = wantsPixel && !viewerIsModerator;
+  const pixelateResponse = shouldPixelateImage({
+    isPublic,
+    wantsPixel,
+    viewerIsModerator,
+  });
 
   if (pixelateResponse) {
     const ip =
