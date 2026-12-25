@@ -141,4 +141,30 @@ describe.skipIf(!url)('email verification — Postgres integration', () => {
     );
     expect(requested).toEqual({ sent: false, reason: 'missing' });
   });
+
+  it('cleans up the token when the email cannot be sent', async () => {
+    const previous = process.env.EMAIL_TRANSPORT;
+    const smtpKeys = ['EMAIL_SMTP_HOST', 'EMAIL_SMTP_USER', 'EMAIL_SMTP_PASS'] as const;
+    const saved = smtpKeys.map((key) => process.env[key]);
+    process.env.EMAIL_TRANSPORT = 'smtp';
+    for (const key of smtpKeys) delete process.env[key];
+
+    try {
+      const requested = await verification.requestEmailVerification(user.id);
+      expect(requested).toEqual({ sent: false, reason: 'send-failed' });
+      expect(
+        await prisma.emailToken.count({
+          where: { userId: user.id, kind: 'EMAIL_VERIFY' },
+        }),
+      ).toBe(0);
+    } finally {
+      if (previous === undefined) delete process.env.EMAIL_TRANSPORT;
+      else process.env.EMAIL_TRANSPORT = previous;
+      smtpKeys.forEach((key, index) => {
+        const value = saved[index];
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      });
+    }
+  });
 });

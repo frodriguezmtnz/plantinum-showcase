@@ -196,7 +196,7 @@ export function AvatarField({ username, initialImage }: AvatarFieldProps) {
             ) : (
               <Upload className="h-4 w-4" />
             )}
-            {isPending ? 'Screening…' : 'Upload image'}
+            {isPending ? 'Uploading…' : 'Upload image'}
           </Button>
           <Button
             type="button"
@@ -210,8 +210,8 @@ export function AvatarField({ username, initialImage }: AvatarFieldProps) {
           </Button>
         </div>
         <p className="text-xs text-muted-foreground">
-          JPG, PNG or WEBP · up to 4 MB · avatars are screened before they go
-          live.
+          JPG, PNG or WEBP · up to 4 MB · avatars are screened after upload and
+          removed if they break the rules.
         </p>
       </div>
 

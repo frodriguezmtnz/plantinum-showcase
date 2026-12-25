@@ -55,7 +55,14 @@ export async function requestEmailVerification(
     to: user.email,
     ...template,
   });
-  return result.ok ? { sent: true } : { sent: false, reason: 'send-failed' };
+  if (!result.ok) {
+    // Do not leave a link nobody received.
+    await prisma.emailToken.deleteMany({
+      where: { userId, kind: 'EMAIL_VERIFY', tokenHash: issued.tokenHash },
+    });
+    return { sent: false, reason: 'send-failed' };
+  }
+  return { sent: true };
 }
 
 export async function getEmailVerificationState(
