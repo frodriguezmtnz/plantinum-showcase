@@ -21,18 +21,32 @@ function copyWithFallback(url: string): boolean {
   }
 }
 
-export function ShareProfileButton({ username }: { username: string }) {
+interface ShareProfileButtonProps {
+  username: string;
+  /** Optional path to share instead of the profile URL (e.g. a yearly recap). */
+  urlPath?: string;
+  /** Optional native share title; defaults to the profile title. */
+  shareTitle?: string;
+  /** Optional accessible name; defaults to "Share <username>'s profile". */
+  label?: string;
+}
+
+export function ShareProfileButton({
+  username,
+  urlPath,
+  shareTitle,
+  label,
+}: ShareProfileButtonProps) {
   const { toast } = useToast();
 
   async function share() {
-    const url = `${window.location.origin}/u/${username}`;
+    const path = urlPath ?? `/u/${username}`;
+    const url = `${window.location.origin}${path.startsWith('/') ? path : `/${path}`}`;
+    const title = shareTitle ?? `@${username} on Platinum Showcase`;
 
     if (navigator.share) {
       try {
-        await navigator.share({
-          title: `@${username} on Platinum Showcase`,
-          url,
-        });
+        await navigator.share({ title, url });
         return;
       } catch (error) {
         // The user cancelled the native sheet; do not fall back to a toast.
@@ -69,9 +83,9 @@ export function ShareProfileButton({ username }: { username: string }) {
       variant="outline"
       size="icon"
       onClick={share}
-      aria-label={`Share ${username}'s profile`}
+      aria-label={label ?? `Share ${username}'s profile`}
     >
-      <Share2 className="h-4 w-4" />
+      <Share2 className="h-4 w-4" aria-hidden />
     </Button>
   );
 }

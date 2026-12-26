@@ -8,6 +8,7 @@ import {
   getProfileSummary,
   getUserProfileByUsername,
 } from '@/lib/data';
+import { getAvailableRecapYears } from '@/lib/recap-data';
 import { getFollowState } from '@/lib/follows';
 import { auth } from '@/auth';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -117,7 +118,7 @@ export default async function UserProfilePage({ params, searchParams }: Props) {
   const view = parseProfileView(rawView);
   const infinite = parseProfileInfinite(rawInfinite);
 
-  const [summary, followState, gallery, standing] = await Promise.all([
+  const [summary, followState, gallery, standing, recapYears] = await Promise.all([
     getProfileSummary(user.id, currentUserId),
     getFollowState(user.id, currentUserId),
     tab === 'gallery'
@@ -129,6 +130,10 @@ export default async function UserProfilePage({ params, searchParams }: Props) {
         })
       : Promise.resolve(null),
     tab === 'stats' ? getProfileStanding(user.id) : Promise.resolve(null),
+    // One light query, only on the Stats tab, for the "Year in review" link.
+    tab === 'stats'
+      ? getAvailableRecapYears(user.id, user.username)
+      : Promise.resolve([]),
   ]);
 
   const profileUrl = canonicalUrl(`/u/${user.username}`);
@@ -252,6 +257,7 @@ export default async function UserProfilePage({ params, searchParams }: Props) {
             pace={pace}
             username={user.username}
             standing={standing}
+            recapYear={recapYears[0] ?? null}
           />
         ))}
 

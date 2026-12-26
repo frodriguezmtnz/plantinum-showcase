@@ -16,6 +16,8 @@ interface ProfileStatsProps {
   pace: ProfilePaceFilter;
   username: string;
   standing: ProfileStanding | null;
+  /** Newest year with public recap activity, for the "Year in review" link. */
+  recapYear?: number | null;
 }
 
 function StatTile({
@@ -46,6 +48,7 @@ export function ProfileStats({
   pace,
   username,
   standing,
+  recapYear = null,
 }: ProfileStatsProps) {
   if (summary.totalPlatinums === 0) return null;
 
@@ -92,10 +95,22 @@ export function ProfileStats({
       <div className="grid min-w-0 gap-4 lg:grid-cols-[1.35fr_1fr]">
         <div className="grid min-w-0 gap-4">
           <div className="panel-solid min-w-0 overflow-hidden rounded-2xl p-6">
-            <h2 className="field-mark">Platinum pace</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Platinums per month over the last year.
-            </p>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h2 className="field-mark">Platinum pace</h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Platinums per month over the last year.
+                </p>
+              </div>
+              {recapYear !== null && (
+                <Link
+                  href={`/u/${username}/recap/${recapYear}`}
+                  className="shrink-0 text-sm font-semibold text-primary underline-offset-4 hover:underline"
+                >
+                  {recapYear} in review →
+                </Link>
+              )}
+            </div>
             <div className="mt-3 inline-flex rounded-full border border-border/70 bg-background/40 p-0.5 text-xs">
               {(['active', 'all'] as const).map((value) => (
                 <Link
