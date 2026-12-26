@@ -4,6 +4,7 @@ import { getArchivedPeriods } from "@/lib/history";
 import { gamePath, getPublicGameIds } from "@/lib/game-pages";
 import { recapPath } from "@/lib/recap";
 import { getPublicRecapEntries } from "@/lib/recap-data";
+import { getPublicProfileSitemapEntries } from "@/lib/sitemap-profiles";
 import { getSiteUrl } from "@/lib/site";
 
 export const revalidate = 3600;
@@ -59,7 +60,7 @@ export default async function sitemap(props: {
   const skip = page * PAGE_SIZE;
   const base = getSiteUrl();
 
-  const [platinums, users, games, recapEntries, archivedPeriods] =
+  const [platinums, profiles, games, recapEntries, archivedPeriods] =
     await Promise.all([
       prisma.platinum.findMany({
         where: PUBLIC_PLATINUM_WHERE,
@@ -68,13 +69,7 @@ export default async function sitemap(props: {
         skip,
         take: PAGE_SIZE,
       }),
-      prisma.user.findMany({
-        where: PUBLIC_PROFILE_WHERE,
-        select: { username: true, createdAt: true, usernameChangedAt: true },
-        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-        skip,
-        take: PAGE_SIZE,
-      }),
+      getPublicProfileSitemapEntries({ skip, take: PAGE_SIZE }),
       getPublicGameIds(),
       getPublicRecapEntries(),
       page === 0 ? getArchivedPeriods() : Promise.resolve([]),
@@ -95,18 +90,12 @@ export default async function sitemap(props: {
       changeFrequency: "monthly" as const,
       priority: 0.5,
     })),
-    ...users.flatMap((user) =>
-      user.username
-        ? [
-            {
-              url: `${base}/u/${encodeURIComponent(user.username)}`,
-              lastModified: user.usernameChangedAt ?? user.createdAt,
-              changeFrequency: "weekly" as const,
-              priority: 0.5,
-            },
-          ]
-        : [],
-    ),
+    ...profiles.map((profile) => ({
+      url: `${base}/u/${encodeURIComponent(profile.username)}`,
+      lastModified: profile.lastModified,
+      changeFrequency: "weekly" as const,
+      priority: 0.5,
+    })),
     ...platinums.map((platinum) => ({
       url: `${base}/platinum/${platinum.id}`,
       lastModified: platinum.platinumDate,
