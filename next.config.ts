@@ -1,4 +1,5 @@
 import type {NextConfig} from 'next';
+import {withSentryConfig} from '@sentry/nextjs/config';
 
 // React/Turbopack rely on eval() for dev-only debugging features (stack
 // reconstruction, HMR). Production never uses it.
@@ -71,6 +72,19 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+const sentryAuthToken = process.env.SENTRY_AUTH_TOKEN;
+
+// Sentry's build integration is optional: without an auth token the source
+// map upload/injection steps are skipped so local builds and CI stay green
+// with no Sentry secrets configured. The runtime SDK is a no-op without a DSN.
+export default withSentryConfig(nextConfig, {
+  org: process.env.SENTRY_ORG,
+  project: process.env.SENTRY_PROJECT,
+  authToken: sentryAuthToken,
+  silent: !process.env.CI,
+  widenClientFileUpload: true,
+  telemetry: false,
+  sourcemaps: sentryAuthToken ? undefined : {upload: false, injectDebugIds: false},
+});
 
     

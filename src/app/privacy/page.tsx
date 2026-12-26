@@ -12,7 +12,7 @@ export default function PrivacyPage() {
     <div className="container max-w-3xl py-8 md:py-12">
       <div className="mx-auto">
         <h1 className="text-4xl font-bold font-headline mb-8">Privacy Policy</h1>
-        <p className="text-lg text-muted-foreground">Last updated: December 11, 2026</p>
+        <p className="text-lg text-muted-foreground">Last updated: December 25, 2026</p>
 
         <p className="italic text-muted-foreground mt-4">
           Platinum Showcase is an independent, fan-made project and is not affiliated with, endorsed by, or
@@ -103,6 +103,7 @@ export default function PrivacyPage() {
           <li>Resend (transactional email)</li>
           <li>Google (sign-in with Google)</li>
           <li>Umami (analytics)</li>
+          <li>Sentry (error monitoring, EU region)</li>
         </ul>
 
         <h2 className="text-2xl font-bold font-headline mt-12 mb-4">7. Your rights</h2>

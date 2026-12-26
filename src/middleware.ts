@@ -34,7 +34,9 @@ export function middleware(request: NextRequest) {
     "font-src 'self' data:",
     // Umami Cloud (cookieless analytics): the tracker is served from
     // cloud.umami.is but posts its beacon to gateway.umami.is.
-    "connect-src 'self' https://cloud.umami.is https://gateway.umami.is",
+    // Sentry EU ingest: the project is created in the EU region (GDPR), so
+    // browser errors are sent to *.ingest.de.sentry.io (US would be *.ingest.sentry.io).
+    "connect-src 'self' https://cloud.umami.is https://gateway.umami.is https://*.ingest.de.sentry.io",
     "object-src 'none'",
     "frame-src 'none'",
     "manifest-src 'self'",
