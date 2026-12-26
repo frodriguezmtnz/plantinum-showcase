@@ -88,6 +88,14 @@ export function parseRecapYear(
   return year;
 }
 
+/**
+ * Public canonical path for a hunter's yearly recap. Shared by the page,
+ * internal links and the sitemap so the URL shape stays in one place.
+ */
+export function recapPath(username: string, year: number): string {
+  return `/u/${encodeURIComponent(username)}/recap/${year}`;
+}
+
 /** The twelve "YYYY-MM" keys of a calendar year, in order. */
 export function getRecapYearMonths(year: number): RecapMonthCount[] {
   return Array.from({ length: 12 }, (_, index) => ({
