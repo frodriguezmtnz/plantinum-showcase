@@ -5,6 +5,7 @@ import {
   getYearBounds,
   maxRecapYear,
   parseRecapYear,
+  recapPath,
   type RecapBuildInput,
 } from '@/lib/recap';
 
@@ -53,6 +54,13 @@ describe('parseRecapYear', () => {
     expect(parseRecapYear('2027', new Date('2026-12-31T22:59:59Z'))).toBeNull();
     expect(maxRecapYear(new Date('2026-12-31T23:00:00Z'))).toBe(2027);
     expect(parseRecapYear('2027', new Date('2026-12-31T23:00:00Z'))).toBe(2027);
+  });
+});
+
+describe('recapPath', () => {
+  it('builds and encodes the canonical recap path', () => {
+    expect(recapPath('hunter', 2026)).toBe('/u/hunter/recap/2026');
+    expect(recapPath('a b/ü?', 2017)).toBe('/u/a%20b%2F%C3%BC%3F/recap/2017');
   });
 });
 

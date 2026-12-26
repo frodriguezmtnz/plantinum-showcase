@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { getUserProfileByUsername } from '@/lib/data';
 import { getUserRecap } from '@/lib/recap-data';
-import { maxRecapYear, parseRecapYear } from '@/lib/recap';
+import { maxRecapYear, parseRecapYear, recapPath } from '@/lib/recap';
 import { canonicalUrl } from '@/lib/seo';
 import { YearRecap } from '@/components/profile/year-recap';
 
@@ -67,16 +67,17 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   // platinum are indexable. The open current year and vote/podium-only years
   // stay noindex but followable.
   const shouldIndex = year < maxRecapYear() && stats.totalPlatinums > 0;
+  const path = recapPath(user.username, year);
 
   return {
     title,
     description,
-    alternates: { canonical: `/u/${user.username}/recap/${year}` },
+    alternates: { canonical: path },
     openGraph: {
       type: 'website',
       title,
       description,
-      url: canonicalUrl(`/u/${user.username}/recap/${year}`),
+      url: canonicalUrl(path),
     },
     robots: { index: shouldIndex, follow: true },
   };

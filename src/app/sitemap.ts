@@ -2,6 +2,8 @@ import type { MetadataRoute } from "next";
 import { prisma } from "@/lib/prisma";
 import { getArchivedPeriods } from "@/lib/history";
 import { gamePath, getPublicGameIds } from "@/lib/game-pages";
+import { recapPath } from "@/lib/recap";
+import { getPublicRecapEntries } from "@/lib/recap-data";
 import { getSiteUrl } from "@/lib/site";
 
 export const revalidate = 3600;
@@ -33,16 +35,18 @@ const PUBLIC_PROFILE_WHERE = {
 };
 
 export async function generateSitemaps() {
-  const [platinumCount, profileCount, games] = await Promise.all([
+  const [platinumCount, profileCount, games, recapEntries] = await Promise.all([
     prisma.platinum.count({ where: PUBLIC_PLATINUM_WHERE }),
     prisma.user.count({ where: PUBLIC_PROFILE_WHERE }),
     getPublicGameIds(),
+    getPublicRecapEntries(),
   ]);
   const chunks = Math.max(
     1,
     Math.ceil(platinumCount / PAGE_SIZE),
     Math.ceil(profileCount / PAGE_SIZE),
     Math.ceil(games.length / PAGE_SIZE),
+    Math.ceil(recapEntries.length / PAGE_SIZE),
   );
   return Array.from({ length: chunks }, (_, id) => ({ id }));
 }
@@ -55,25 +59,28 @@ export default async function sitemap(props: {
   const skip = page * PAGE_SIZE;
   const base = getSiteUrl();
 
-  const [platinums, users, games, archivedPeriods] = await Promise.all([
-    prisma.platinum.findMany({
-      where: PUBLIC_PLATINUM_WHERE,
-      select: { id: true, platinumDate: true },
-      orderBy: [{ platinumDate: "desc" }, { id: "desc" }],
-      skip,
-      take: PAGE_SIZE,
-    }),
-    prisma.user.findMany({
-      where: PUBLIC_PROFILE_WHERE,
-      select: { username: true, createdAt: true, usernameChangedAt: true },
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      skip,
-      take: PAGE_SIZE,
-    }),
-    getPublicGameIds(),
-    page === 0 ? getArchivedPeriods() : Promise.resolve([]),
-  ]);
+  const [platinums, users, games, recapEntries, archivedPeriods] =
+    await Promise.all([
+      prisma.platinum.findMany({
+        where: PUBLIC_PLATINUM_WHERE,
+        select: { id: true, platinumDate: true },
+        orderBy: [{ platinumDate: "desc" }, { id: "desc" }],
+        skip,
+        take: PAGE_SIZE,
+      }),
+      prisma.user.findMany({
+        where: PUBLIC_PROFILE_WHERE,
+        select: { username: true, createdAt: true, usernameChangedAt: true },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        skip,
+        take: PAGE_SIZE,
+      }),
+      getPublicGameIds(),
+      getPublicRecapEntries(),
+      page === 0 ? getArchivedPeriods() : Promise.resolve([]),
+    ]);
   const gamePage = games.slice(skip, skip + PAGE_SIZE);
+  const recapPage = recapEntries.slice(skip, skip + PAGE_SIZE);
 
   return [
     ...(page === 0
@@ -111,6 +118,12 @@ export default async function sitemap(props: {
       ...(game.lastModified ? { lastModified: game.lastModified } : {}),
       changeFrequency: "weekly" as const,
       priority: 0.5,
+    })),
+    ...recapPage.map((recap) => ({
+      url: `${base}${recapPath(recap.username, recap.year)}`,
+      lastModified: recap.lastModified,
+      changeFrequency: "monthly" as const,
+      priority: 0.4,
     })),
   ];
 }
