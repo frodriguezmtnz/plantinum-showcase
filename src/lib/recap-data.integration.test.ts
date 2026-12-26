@@ -22,12 +22,14 @@ describe.skipIf(!url)('recap-data.ts — Postgres integration', () => {
     alice: `it-recap-${stamp}-alice`,
     bob: `it-recap-${stamp}-bob`,
     carol: `it-recap-${stamp}-carol`,
+    dave: `it-recap-${stamp}-dave`,
   };
   const aliceUsername = `it_recap_alice_${stamp}`;
   const oldAliceUsername = `it_recap_old_${stamp}`;
   const bobUsername = `it_recap_bob_${stamp}`;
   const carolUsername = `it_recap_carol_${stamp}`;
   const otherUsername = `it_recap_other_${stamp}`;
+  const ancientYear = 2005;
 
   const p = {
     a: `it-recap-${stamp}-plate-a`,
@@ -39,6 +41,8 @@ describe.skipIf(!url)('recap-data.ts — Postgres integration', () => {
     boundaryJan: `it-recap-${stamp}-plate-boundary-jan`,
     boundaryNext: `it-recap-${stamp}-plate-boundary-next`,
     bob: `it-recap-${stamp}-plate-bob`,
+    ancient: `it-recap-${stamp}-plate-ancient`,
+    dave: `it-recap-${stamp}-plate-dave`,
   };
 
   const snapshotPeriods = [
@@ -119,6 +123,11 @@ describe.skipIf(!url)('recap-data.ts — Postgres integration', () => {
           email: `it-recap-carol-${stamp}@test.local`,
           username: carolUsername,
         },
+        {
+          // Account without a handle never produces a canonical recap URL.
+          id: u.dave,
+          email: `it-recap-dave-${stamp}@test.local`,
+        },
       ],
     });
 
@@ -172,6 +181,10 @@ describe.skipIf(!url)('recap-data.ts — Postgres integration', () => {
         ),
         // Bob only has activity in 2017 (first year on the board).
         plate(p.bob, u.bob, 'Recap Bob Plate', 'PS5', `${testYear}-05-01T10:00:00Z`),
+        // Before the recap window: never an indexable recap.
+        plate(p.ancient, u.alice, 'Recap Ancient Plate', 'PS3', `${ancientYear}-05-01T10:00:00Z`),
+        // Published plate from a user without username: sitemap excludes it.
+        plate(p.dave, u.dave, 'Recap Dave Plate', 'PS5', `${testYear}-05-02T10:00:00Z`),
       ],
     });
 
@@ -251,7 +264,7 @@ describe.skipIf(!url)('recap-data.ts — Postgres integration', () => {
       where: { userId: { in: [u.alice, u.bob, u.carol] } },
     });
     await prisma.user.deleteMany({
-      where: { id: { in: [u.alice, u.bob, u.carol] } },
+      where: { id: { in: [u.alice, u.bob, u.carol, u.dave] } },
     });
     await prisma.$disconnect();
   });
@@ -374,6 +387,63 @@ describe.skipIf(!url)('recap-data.ts — Postgres integration', () => {
         hiddenOnlyYear,
       ),
     ).toBeNull();
+  });
+
+  it('lists indexable recap entries for the sitemap from closed Madrid years', async () => {
+    const entries = await recapData.getPublicRecapEntries(
+      new Date('2026-12-25T12:00:00Z'),
+    );
+    const ours = entries.filter(
+      (entry) =>
+        entry.username === aliceUsername ||
+        entry.username === bobUsername ||
+        entry.username === carolUsername,
+    );
+
+    expect(ours).toEqual([
+      {
+        username: aliceUsername,
+        year: nextYear,
+        // Boundary plate: Dec 31 23:30 UTC is Jan 1 in Madrid (next year).
+        lastModified: new Date(`${testYear}-12-31T23:30:00Z`),
+      },
+      {
+        username: aliceUsername,
+        year: testYear,
+        lastModified: new Date(`${testYear}-03-20T10:00:00Z`),
+      },
+      {
+        username: aliceUsername,
+        year: prevYear,
+        lastModified: new Date(`${prevYear}-08-01T10:00:00Z`),
+      },
+      {
+        username: bobUsername,
+        year: testYear,
+        lastModified: new Date(`${testYear}-05-01T10:00:00Z`),
+      },
+    ]);
+    // Hidden-only, pre-2006 and handle-less accounts never appear.
+    expect(ours.some((entry) => entry.year === hiddenOnlyYear)).toBe(false);
+    expect(ours.some((entry) => entry.year === ancientYear)).toBe(false);
+    expect(ours.some((entry) => entry.username === carolUsername)).toBe(false);
+    expect(entries.some((entry) => entry.username === aliceUsername && entry.year === emptyYear)).toBe(false);
+  });
+
+  it('rolls the current recap year at Madrid midnight for the sitemap', async () => {
+    const aliceYears = async (now: Date) =>
+      (await recapData.getPublicRecapEntries(now))
+        .filter((entry) => entry.username === aliceUsername)
+        .map((entry) => entry.year);
+
+    // 2018-12-31 22:59 UTC is still 2018 in Madrid: 2018 stays open (noindex).
+    expect(
+      await aliceYears(new Date(`${nextYear}-12-31T22:59:00Z`)),
+    ).not.toContain(nextYear);
+    // 2018-12-31 23:30 UTC is already 2019 in Madrid: 2018 is closed and listed.
+    expect(
+      await aliceYears(new Date(`${nextYear}-12-31T23:30:00Z`)),
+    ).toContain(nextYear);
   });
 
   it('reports a first year on the board when the previous year was empty', async () => {

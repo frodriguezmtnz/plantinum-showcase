@@ -217,6 +217,59 @@ export async function getAvailableRecapYears(
   return rows.map((row) => row.year);
 }
 
+export interface PublicRecapEntry {
+  username: string;
+  year: number;
+  lastModified: Date;
+}
+
+interface PublicRecapRow {
+  username: string;
+  year: number;
+  /** ISO text read as-is so pg never applies the server's timezone. */
+  lastModified: string;
+}
+
+/**
+ * Indexable recap pages for the sitemap. Mirrors the route's thin-content
+ * guard (`year < maxRecapYear && at least one PUBLISHED platinum earned`):
+ * only closed Europe/Madrid years with published plates, for accounts that
+ * still have a username for the canonical URL. The open current year and
+ * years with only votes or podiums stay noindex and stay out of here.
+ */
+export async function getPublicRecapEntries(
+  now: Date = new Date(),
+): Promise<PublicRecapEntry[]> {
+  const currentYear = maxRecapYear(now);
+  const rows = await prisma.$queryRaw<PublicRecapRow[]>`
+    WITH plate_years AS (
+      SELECT
+        u."username" AS username,
+        EXTRACT(
+          YEAR FROM (p."platinumDate" AT TIME ZONE 'UTC') AT TIME ZONE 'Europe/Madrid'
+        )::int AS year,
+        to_char(
+          MAX(p."platinumDate"),
+          'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'
+        ) AS "lastModified"
+      FROM "Platinum" p
+      JOIN "User" u ON u."id" = p."userId"
+      WHERE p."moderationStatus" = 'PUBLISHED'
+        AND u."username" IS NOT NULL
+      GROUP BY u."username", 2
+    )
+    SELECT username, year, "lastModified"
+    FROM plate_years
+    WHERE year >= ${MIN_RECAP_YEAR} AND year < ${currentYear}
+    ORDER BY username ASC, year DESC
+  `;
+  return rows.map((row) => ({
+    username: row.username,
+    year: row.year,
+    lastModified: new Date(row.lastModified),
+  }));
+}
+
 /**
  * Full recap for one hunter and year. Returns null when the year has no public
  * activity (no published platinums earned, no votes received, no podiums) so

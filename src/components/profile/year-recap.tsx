@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { Eye } from 'lucide-react';
 import type { User } from '@/lib/data';
 import type { RecapData } from '@/lib/recap-data';
-import type { RecapPodium } from '@/lib/recap';
+import { recapPath, type RecapPodium } from '@/lib/recap';
 import { formatPeriodLabel } from '@/lib/period';
 import { cn, isStoredImage } from '@/lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -190,7 +190,7 @@ function TopPlateSection({ username, data }: { username: string; data: RecapData
 export function YearRecap({ username, user, data }: YearRecapProps) {
   const { stats, year } = data;
   const hasPlatinums = stats.totalPlatinums > 0;
-  const recapPath = `/u/${username}/recap/${year}`;
+  const path = recapPath(username, year);
 
   return (
     <div className="container py-8 md:py-12">
@@ -219,7 +219,7 @@ export function YearRecap({ username, user, data }: YearRecapProps) {
           </Link>
           <ShareProfileButton
             username={username}
-            urlPath={recapPath}
+            urlPath={path}
             shareTitle={`${username}'s ${year} Platinum Recap`}
             label={`Share ${username}'s ${year} recap`}
           />
@@ -233,7 +233,7 @@ export function YearRecap({ username, user, data }: YearRecapProps) {
             {data.availableYears.map((availableYear) => (
               <Link
                 key={availableYear}
-                href={`/u/${username}/recap/${availableYear}`}
+                href={recapPath(username, availableYear)}
                 aria-current={availableYear === year ? 'page' : undefined}
                 className={cn(
                   'rounded-full border border-border/70 px-3 py-1 text-xs font-semibold transition-colors',

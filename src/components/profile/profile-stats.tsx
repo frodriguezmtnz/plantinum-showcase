@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { ProfileStanding, ProfileSummary } from '@/lib/data';
 import { formatPeriodLabel } from '@/lib/period';
+import { recapPath } from '@/lib/recap';
 import { cn } from '@/lib/utils';
 import { PLATFORM_COLOR_VARS } from '@/lib/chart-theme';
 import {
@@ -104,7 +105,7 @@ export function ProfileStats({
               </div>
               {recapYear !== null && (
                 <Link
-                  href={`/u/${username}/recap/${recapYear}`}
+                  href={recapPath(username, recapYear)}
                   className="shrink-0 text-sm font-semibold text-primary underline-offset-4 hover:underline"
                 >
                   {recapYear} in review →
