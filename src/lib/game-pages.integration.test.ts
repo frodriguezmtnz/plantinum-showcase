@@ -263,6 +263,39 @@ describe.skipIf(!url)('game-pages.ts — Postgres integration', () => {
     ]);
   });
 
+  it('summarises own-data activity, sharing dates and average votes', async () => {
+    const game = await gamePages.getGamePage(
+      gameId,
+      undefined,
+      new Date('2026-06-15T12:00:00Z'),
+    );
+    expect(game!.averageVotes).toBe(8);
+    expect(game!.firstSharedAt?.toISOString()).toBe('2026-01-10T00:00:00.000Z');
+    expect(game!.latestSharedAt?.toISOString()).toBe('2026-04-10T00:00:00.000Z');
+
+    const counts = Object.fromEntries(
+      game!.activity.map((month) => [month.key, month.count]),
+    );
+    expect(game!.activity).toHaveLength(12);
+    expect(game!.activity[0]!.key).toBe('2025-07');
+    expect(game!.activity[game!.activity.length - 1]!.key).toBe('2026-06');
+    expect(counts['2026-01']).toBe(1);
+    expect(counts['2026-02']).toBe(1);
+    expect(counts['2026-03']).toBe(1);
+    expect(counts['2026-04']).toBe(1);
+    expect(
+      game!.activity.reduce((sum, month) => sum + month.count, 0),
+    ).toBe(4);
+  });
+
+  it('lists other public games for the sidebar without the current one', async () => {
+    const others = await gamePages.getOtherGames(gameId, 1000);
+    const ids = others.map((entry) => entry.gameId);
+    expect(ids).toContain(otherGameId);
+    expect(ids).not.toContain(gameId);
+    expect(ids).not.toContain(hiddenOnlyGameId);
+  });
+
   it('attaches the viewer vote state for the current user', async () => {
     const asCarol = await gamePages.getGamePage(gameId, u.carol);
     const byId = new Map(
