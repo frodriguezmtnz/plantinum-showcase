@@ -4,6 +4,7 @@ import { KoFiLink } from "@/components/shared/kofi-link";
 import { Heart } from "lucide-react";
 
 const footerLinks = [
+  { href: "/games", label: "Games" },
   { href: "/about", label: "About" },
   { href: "/faq", label: "FAQ" },
   { href: "/pricing", label: "Pricing" },
