@@ -51,7 +51,7 @@ export function GameCard({ game }: { game: GameIndexEntry }) {
           <div className="mt-auto pt-4">
             <dl className="grid grid-cols-3 gap-2 border-t border-border/60 pt-4 text-center">
               <div>
-                <dt className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                <dt className="flex min-h-[1.75rem] items-end justify-center text-[10px] font-semibold uppercase leading-tight tracking-wider text-muted-foreground">
                   Platinums
                 </dt>
                 <dd className="tabular mt-1 text-sm font-bold">
@@ -59,15 +59,15 @@ export function GameCard({ game }: { game: GameIndexEntry }) {
                 </dd>
               </div>
               <div>
-                <dt className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  Hunters
+                <dt className="flex min-h-[1.75rem] items-end justify-center text-[10px] font-semibold uppercase leading-tight tracking-wider text-muted-foreground">
+                  Trophy hunters
                 </dt>
                 <dd className="tabular mt-1 text-sm font-bold">
                   {game.hunterCount.toLocaleString('en-US')}
                 </dd>
               </div>
               <div>
-                <dt className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                <dt className="flex min-h-[1.75rem] items-end justify-center text-[10px] font-semibold uppercase leading-tight tracking-wider text-muted-foreground">
                   Votes
                 </dt>
                 <dd className="tabular mt-1 text-sm font-bold text-live">
