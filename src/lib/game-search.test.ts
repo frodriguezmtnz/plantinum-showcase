@@ -45,18 +45,7 @@ describe('game search aggregator', () => {
     vi.mocked(isIgdbConfigured).mockReturnValue(true);
   });
 
-  it('returns RAWG results when RAWG is healthy and never calls IGDB', async () => {
-    vi.mocked(searchRawg).mockResolvedValue({ results: [rawgItem], ok: true });
-
-    const result = await searchGamesWithStatus('Hades');
-
-    expect(result.ok).toBe(true);
-    expect(result.results).toEqual([{ ...rawgItem, provider: 'rawg' }]);
-    expect(searchIgdbGamesWithStatus).not.toHaveBeenCalled();
-  });
-
-  it('falls back to IGDB when RAWG is unavailable', async () => {
-    vi.mocked(searchRawg).mockResolvedValue({ results: [], ok: false });
+  it('returns IGDB results when IGDB is healthy and never calls RAWG', async () => {
     vi.mocked(searchIgdbGamesWithStatus).mockResolvedValue({
       results: [igdbItem],
       ok: true,
@@ -66,29 +55,56 @@ describe('game search aggregator', () => {
 
     expect(result.ok).toBe(true);
     expect(result.results).toEqual([{ ...igdbItem, provider: 'igdb' }]);
+    expect(searchRawg).not.toHaveBeenCalled();
   });
 
-  it('respects an empty but successful RAWG response (no fallback)', async () => {
-    vi.mocked(searchRawg).mockResolvedValue({ results: [], ok: true });
+  it('falls back to RAWG when IGDB is unavailable', async () => {
+    vi.mocked(searchIgdbGamesWithStatus).mockResolvedValue({
+      results: [],
+      ok: false,
+    });
+    vi.mocked(searchRawg).mockResolvedValue({ results: [rawgItem], ok: true });
+
+    const result = await searchGamesWithStatus('Hades');
+
+    expect(result.ok).toBe(true);
+    expect(result.results).toEqual([{ ...rawgItem, provider: 'rawg' }]);
+  });
+
+  it('respects an empty but successful IGDB response (no fallback)', async () => {
+    vi.mocked(searchIgdbGamesWithStatus).mockResolvedValue({
+      results: [],
+      ok: true,
+    });
 
     await expect(searchGamesWithStatus('zzzz')).resolves.toEqual({
       results: [],
       ok: true,
     });
-    expect(searchIgdbGamesWithStatus).not.toHaveBeenCalled();
+    expect(searchRawg).not.toHaveBeenCalled();
   });
 
   it('reports unavailable when both providers fail', async () => {
-    vi.mocked(searchRawg).mockResolvedValue({ results: [], ok: false });
     vi.mocked(searchIgdbGamesWithStatus).mockResolvedValue({
       results: [],
       ok: false,
     });
+    vi.mocked(searchRawg).mockResolvedValue({ results: [], ok: false });
 
     await expect(searchGamesWithStatus('Hades')).resolves.toEqual({
       results: [],
       ok: false,
     });
+  });
+
+  it('uses RAWG directly when only RAWG is configured', async () => {
+    vi.mocked(isIgdbConfigured).mockReturnValue(false);
+    vi.mocked(searchRawg).mockResolvedValue({ results: [rawgItem], ok: true });
+
+    const result = await searchGamesWithStatus('Hades');
+
+    expect(result.results).toEqual([{ ...rawgItem, provider: 'rawg' }]);
+    expect(searchIgdbGamesWithStatus).not.toHaveBeenCalled();
   });
 
   it('uses IGDB directly when only IGDB is configured', async () => {

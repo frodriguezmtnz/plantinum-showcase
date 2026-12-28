@@ -31,6 +31,7 @@ export interface Platinum {
   title: string | null;
   gameName: string;
   gameId?: number | null;
+  igdbId?: number | null;
   platform: 'PS3' | 'PS4' | 'PS5';
   platinumDate: string;
   isSpoiler: boolean;
@@ -58,6 +59,7 @@ export interface PlatinumRecord {
   title: string | null;
   gameName: string;
   gameId?: number | null;
+  igdbId?: number | null;
   platform: string;
   platinumDate: Date;
   isSpoiler: boolean;
@@ -92,6 +94,7 @@ const toPlatinumView = (p: PlatinumRecord, hasVoted = false): Platinum => ({
   title: p.title,
   gameName: p.gameName,
   gameId: p.gameId ?? null,
+  igdbId: p.igdbId ?? null,
   platform: p.platform as 'PS3' | 'PS4' | 'PS5',
   platinumDate: p.platinumDate.toISOString(),
   isSpoiler: p.isSpoiler,
@@ -392,13 +395,17 @@ export async function getPlatinumById(
 }
 
 /**
- * Other published plates for the same game, best-voted first. The RAWG
- * `gameId` is the stable identity, so it wins when present; unlinked plates
- * (typed by hand or uploaded before the picker existed) still match on an
- * exact, case-insensitive title.
+ * Other published plates for the same game, best-voted first. The linked id
+ * is the stable identity (IGDB wins over RAWG when both are present); plates
+ * with no linked id still match on an exact, case-insensitive title and never
+ * cross-link two different games that happen to share a title.
  */
 export async function getPlatinumsForSameGame(
-  { gameId, gameName }: { gameId?: number | null; gameName: string },
+  {
+    gameId,
+    igdbId,
+    gameName,
+  }: { gameId?: number | null; igdbId?: number | null; gameName: string },
   excludeId: string,
   currentUserId?: string,
   limit = 6,
@@ -406,12 +413,19 @@ export async function getPlatinumsForSameGame(
   const nameMatch = {
     gameName: { equals: gameName.trim(), mode: 'insensitive' as const },
   };
+  const unlinkedMatch = { gameId: null, igdbId: null, ...nameMatch };
+
+  const linkedMatch = igdbId
+    ? { OR: [{ igdbId }, unlinkedMatch] }
+    : gameId
+      ? { OR: [{ gameId, igdbId: null }, unlinkedMatch] }
+      : nameMatch;
 
   const platinums = await prisma.platinum.findMany({
     where: {
       ...PUBLISHED_ONLY,
       id: { not: excludeId },
-      ...(gameId ? { OR: [{ gameId }, nameMatch] } : nameMatch),
+      ...linkedMatch,
     },
     orderBy: [{ votes: 'desc' }, { platinumDate: 'desc' }, { id: 'desc' }],
     take: limit,

@@ -1,17 +1,21 @@
 /**
- * IGDB game search (server-only), used as a fallback when RAWG is unavailable.
+ * IGDB client (server-only): title search (primary) plus single-game details
+ * (slug, cover art) for the game pages.
  *
  * IGDB (Twitch) uses OAuth2 client-credentials and a POST/Apicalypse API, so
- * this module caches the bearer token and the search results in-process. It is
- * optional: without `IGDB_CLIENT_ID`/`IGDB_CLIENT_SECRET` the search is
- * disabled and the aggregator keeps RAWG behaviour untouched.
+ * this module caches the bearer token and search results in-process. It is
+ * optional: without `IGDB_CLIENT_ID`/`IGDB_CLIENT_SECRET` the search falls
+ * back to RAWG and no IGDB metadata is fetched.
  *
- * IGDB ids are NOT stored as the plate's canonical `gameId` (that id space is
- * RAWG's); callers treat IGDB hits as manual titles.
+ * IGDB ids live in their own numeric space, separate from RAWG `gameId`; the
+ * plate stores them in `igdbId` and the game page is addressed by IGDB slug.
  */
+
+import { parseIgdbSlug } from './game-ref';
 
 const IGDB_BASE_URL = 'https://api.igdb.com/v4';
 const IGDB_TOKEN_URL = 'https://id.twitch.tv/oauth2/token';
+const IGDB_IMAGE_BASE = 'https://images.igdb.com/igdb/image/upload';
 const REQUEST_TIMEOUT_MS = Number(process.env.IGDB_TIMEOUT_MS) || 4000;
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const EMPTY_CACHE_TTL_MS = 60 * 1000;
@@ -19,6 +23,8 @@ const CACHE_MAX_ENTRIES = 500;
 const CIRCUIT_OPEN_MS = 30 * 1000;
 const CIRCUIT_FAILURE_THRESHOLD = 2;
 const TOKEN_SAFETY_MS = 60 * 1000;
+const IMAGE_ID_PATTERN = /^[a-z0-9]{1,64}$/i;
+const IMAGE_SIZE_PATTERN = /^[a-z0-9_]+$/i;
 
 export interface IgdbSearchItem {
   id: number;
@@ -31,6 +37,43 @@ export interface IgdbSearchItem {
 export interface IgdbSearchResult {
   results: IgdbSearchItem[];
   ok: boolean;
+}
+
+/** Canonical game metadata resolved from IGDB and cached in Postgres. */
+export interface IgdbGameDetails {
+  id: number;
+  name: string;
+  slug: string;
+  /** ISO date (YYYY-MM-DD) of the first release, when IGDB knows it. */
+  firstReleaseDate: string | null;
+  coverImageId: string | null;
+  backdropImageId: string | null;
+}
+
+/**
+ * Builds an IGDB image URL from an `image_id`. The id and size are validated
+ * against strict allowlists so untrusted IGDB values can never smuggle a
+ * different host or path.
+ */
+export function igdbImageUrl(
+  imageId: string | null | undefined,
+  size: string,
+): string | null {
+  if (!imageId || !IMAGE_ID_PATTERN.test(imageId)) return null;
+  if (!IMAGE_SIZE_PATTERN.test(size)) return null;
+  return `${IGDB_IMAGE_BASE}/${size}/${imageId}.jpg`;
+}
+
+/** 2x poster (528×748) for the game page carátula and cards. */
+export function igdbCoverUrl(imageId: string | null | undefined): string | null {
+  return igdbImageUrl(imageId, 't_cover_big_2x');
+}
+
+/** 1080p artwork/screenshot for the dimmed background behind a game page. */
+export function igdbBackdropUrl(
+  imageId: string | null | undefined,
+): string | null {
+  return igdbImageUrl(imageId, 't_1080p');
 }
 
 interface CacheEntry {
@@ -191,9 +234,7 @@ function toItem(row: unknown): IgdbSearchItem | null {
     name: r.name.trim(),
     slug: typeof r.slug === 'string' ? r.slug : '',
     released,
-    backgroundImage: imageId
-      ? `https://images.igdb.com/igdb/image/upload/t_cover_big/${imageId}.jpg`
-      : null,
+    backgroundImage: igdbImageUrl(imageId, 't_cover_big'),
   };
 }
 
@@ -265,5 +306,124 @@ export async function searchIgdbGamesWithStatus(
     }
     recordFailure(Date.now());
     return { results: [], ok: false };
+  }
+}
+
+const GAME_DETAIL_FIELDS =
+  'id,name,slug,first_release_date,cover.image_id,artworks.image_id,screenshots.image_id';
+
+function validImageId(value: unknown): string | null {
+  return typeof value === 'string' && IMAGE_ID_PATTERN.test(value)
+    ? value
+    : null;
+}
+
+function firstExpandedImageId(value: unknown): string | null {
+  if (!Array.isArray(value)) return null;
+  for (const entry of value) {
+    if (!entry || typeof entry !== 'object') continue;
+    const imageId = validImageId((entry as { image_id?: unknown }).image_id);
+    if (imageId) return imageId;
+  }
+  return null;
+}
+
+function toGameDetails(row: unknown): IgdbGameDetails | null {
+  if (!row || typeof row !== 'object') return null;
+  const r = row as {
+    id?: unknown;
+    name?: unknown;
+    slug?: unknown;
+    first_release_date?: unknown;
+    cover?: { image_id?: unknown };
+    artworks?: unknown;
+    screenshots?: unknown;
+  };
+  if (typeof r.id !== 'number' || !Number.isInteger(r.id) || r.id <= 0) {
+    return null;
+  }
+  if (typeof r.name !== 'string' || r.name.trim().length === 0) return null;
+  if (typeof r.slug !== 'string') return null;
+  const slug = parseIgdbSlug(r.slug);
+  if (!slug) return null;
+  const firstReleaseDate =
+    typeof r.first_release_date === 'number' &&
+    Number.isFinite(r.first_release_date) &&
+    r.first_release_date > 0
+      ? new Date(r.first_release_date * 1000).toISOString().slice(0, 10)
+      : null;
+  const coverImageId = validImageId(
+    r.cover && typeof r.cover === 'object' ? r.cover.image_id : null,
+  );
+  const backdropImageId =
+    firstExpandedImageId(r.artworks) ?? firstExpandedImageId(r.screenshots);
+  return {
+    id: r.id,
+    name: r.name.trim(),
+    slug,
+    firstReleaseDate,
+    coverImageId,
+    backdropImageId,
+  };
+}
+
+/**
+ * Fetch one IGDB game by numeric id or slug (slug, name, release date, cover
+ * and a backdrop image). Returns null when IGDB is not configured, the game
+ * does not exist, or the request fails; callers serve stale cached rows.
+ */
+export async function fetchIgdbGame(
+  selector: { id: number } | { slug: string },
+): Promise<IgdbGameDetails | null> {
+  const creds = credentials();
+  if (!creds) return null;
+
+  let body: string;
+  if ('id' in selector) {
+    if (!Number.isInteger(selector.id) || selector.id <= 0) return null;
+    body = `fields ${GAME_DETAIL_FIELDS}; where id = ${selector.id}; limit 1;`;
+  } else {
+    const slug = parseIgdbSlug(selector.slug);
+    if (!slug) return null;
+    body = `fields ${GAME_DETAIL_FIELDS}; where slug = "${slug}"; limit 1;`;
+  }
+
+  const now = Date.now();
+  if (now < breakerOpenUntil) return null;
+
+  const tokenValue = await getToken(creds, now);
+  if (!tokenValue) {
+    recordFailure(Date.now());
+    return null;
+  }
+
+  try {
+    let response = await requestGames(tokenValue, creds.clientId, body);
+    if (response.status === 401) {
+      token = null;
+      const retryToken = await getToken(creds, Date.now());
+      if (!retryToken) {
+        recordFailure(Date.now());
+        return null;
+      }
+      response = await requestGames(retryToken, creds.clientId, body);
+    }
+    if (!response.ok) {
+      console.warn(`[igdb] game lookup failed with ${response.status}`);
+      recordFailure(Date.now());
+      return null;
+    }
+    const payload = await response.json();
+    const rows = Array.isArray(payload) ? payload : [];
+    const details = rows.map(toGameDetails).find((game) => game !== null);
+    recordSuccess();
+    return details ?? null;
+  } catch (error) {
+    const name = errorName(error);
+    if (name !== 'AbortError' && name !== 'TimeoutError') {
+      console.warn('[igdb] game lookup request failed', name);
+    }
+    recordFailure(Date.now());
+    return null;
   }
 }

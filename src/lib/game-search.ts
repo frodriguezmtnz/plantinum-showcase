@@ -1,11 +1,11 @@
 /**
  * Provider-agnostic game search.
  *
- * RAWG is the primary source (its ids are the canonical `gameId`). When RAWG
- * is configured but fails — an outage, not "no matches" — we fall back to
- * IGDB so the autocomplete keeps working. IGDB hits are suggestions only: they
- * carry their own id space, so callers treat them as manual titles instead of
- * storing the id as a RAWG `gameId`.
+ * IGDB is the primary source when configured: its results carry the canonical
+ * `igdbId` (and slug) that unlock cover art and slug game pages. RAWG stays as
+ * the fallback when IGDB fails or is not configured; RAWG results keep saving
+ * their numeric `gameId` as before. Without either provider the form keeps its
+ * free-text fallback.
  */
 
 import type { GameProvider, GameSearchResult, GameSuggestion } from './game-types';
@@ -15,7 +15,7 @@ import { clearRawgCache, isRawgConfigured, searchGamesWithStatus as searchRawg }
 export type { GameProvider, GameSearchResult, GameSuggestion } from './game-types';
 
 export function isGameSearchConfigured(): boolean {
-  return isRawgConfigured() || isIgdbConfigured();
+  return isIgdbConfigured() || isRawgConfigured();
 }
 
 function withProvider(
@@ -26,9 +26,10 @@ function withProvider(
 }
 
 /**
- * Search RAWG first; if it is configured but unavailable, try IGDB. An empty
- * but successful RAWG response is respected (no fallback): the game genuinely
- * has no matches.
+ * Search IGDB first; if it is configured but unavailable, fall back to RAWG.
+ * A successful IGDB response with no matches is respected (no fallback): the
+ * game genuinely has no matches there. When IGDB is not configured on this
+ * deployment, RAWG answers directly.
  */
 export async function searchGamesWithStatus(
   query: string,
@@ -36,17 +37,23 @@ export async function searchGamesWithStatus(
   const trimmed = query.trim();
   if (trimmed.length < 2) return { results: [], ok: false };
 
-  if (isRawgConfigured()) {
+  if (isIgdbConfigured()) {
+    const igdb = await searchIgdbGamesWithStatus(trimmed);
+    if (igdb.ok) {
+      return { results: withProvider(igdb.results, 'igdb'), ok: true };
+    }
+  } else if (isRawgConfigured()) {
     const rawg = await searchRawg(trimmed);
     if (rawg.ok) {
       return { results: withProvider(rawg.results, 'rawg'), ok: true };
     }
   }
 
-  if (isIgdbConfigured()) {
-    const igdb = await searchIgdbGamesWithStatus(trimmed);
-    if (igdb.ok) {
-      return { results: withProvider(igdb.results, 'igdb'), ok: true };
+  // IGDB configured but failed (outage/timeout): RAWG fallback.
+  if (isIgdbConfigured() && isRawgConfigured()) {
+    const rawg = await searchRawg(trimmed);
+    if (rawg.ok) {
+      return { results: withProvider(rawg.results, 'rawg'), ok: true };
     }
   }
 

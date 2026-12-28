@@ -116,6 +116,47 @@ describe('buildGameIndex', () => {
     ).toEqual([]);
   });
 
+  it('groups IGDB-linked plates by igdbId (IGDB wins over RAWG) with cached slug and cover art', () => {
+    const meta = new Map([
+      [
+        500,
+        {
+          id: 500,
+          slug: 'hades',
+          name: 'Hades',
+          coverUrl: 'https://images.igdb.com/igdb/image/upload/t_cover_big_2x/co1abc.jpg',
+          backdropUrl: 'https://images.igdb.com/igdb/image/upload/t_1080p/ar1abc.jpg',
+        },
+      ],
+    ]);
+    const entries = buildGameIndex(
+      [
+        plate({ id: 'a', gameId: null, igdbId: 500, gameName: 'hades', userId: 'u1', votes: 4 }),
+        // Carries both ids: belongs to the IGDB group only.
+        plate({ id: 'b', gameId: 100, igdbId: 500, gameName: 'Hades', userId: 'u2', votes: 6, platform: 'PS5' }),
+        // Unlinked plate joins the IGDB group by exact name.
+        plate({ id: 'c', gameId: null, igdbId: null, gameName: 'HADES', userId: 'u3', votes: 2 }),
+        // IGDB group without cached metadata is skipped (no resolvable URL).
+        plate({ id: 'd', gameId: null, igdbId: 600, gameName: 'No Meta', userId: 'u4' }),
+      ],
+      meta,
+    );
+
+    expect(entries).toHaveLength(1);
+    const hades = entries[0]!;
+    expect(hades.ref).toEqual({ source: 'igdb', slug: 'hades' });
+    expect(hades.igdbId).toBe(500);
+    expect(hades.gameId).toBeNull();
+    expect(hades.name).toBe('Hades');
+    expect(hades.igdbCoverUrl).toContain('co1abc');
+    expect(hades.igdbBackdropUrl).toContain('ar1abc');
+    expect(hades.plateCount).toBe(3);
+    expect(hades.hunterCount).toBe(3);
+    expect(hades.totalVotes).toBe(12);
+    expect(hades.searchTerms).toContain('hades');
+    expect(entries.some((entry) => entry.gameId === 100)).toBe(false);
+  });
+
   it('picks the top-voted non-spoiler plate as cover and falls back to null', () => {
     const entries = buildGameIndex([
       plate({ id: 'spoiler', votes: 50, isSpoiler: true }),
@@ -279,10 +320,13 @@ describe('buildGameIndexJsonLd', () => {
     const jsonLd = buildGameIndexJsonLd({
       pageUrl: 'https://example.test/games',
       entries: [
-        { gameId: 1, name: 'Game A' },
-        { gameId: 2, name: 'Game B' },
+        { ref: { source: 'rawg', gameId: 1 }, name: 'Game A' },
+        { ref: { source: 'rawg', gameId: 2 }, name: 'Game B' },
       ],
-      gameUrl: (id) => `https://example.test/games/${id}`,
+      gameUrl: (ref) =>
+        ref.source === 'rawg'
+          ? `https://example.test/games/${ref.gameId}`
+          : `https://example.test/games/${ref.slug}`,
     });
     expect(jsonLd['@type']).toBe('CollectionPage');
     const list = jsonLd.mainEntity as {

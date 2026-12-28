@@ -1,7 +1,7 @@
 import { cache } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { notFound, permanentRedirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import { ArrowLeft, ArrowRight, Trophy } from 'lucide-react';
 import { auth } from '@/auth';
@@ -10,7 +10,8 @@ import {
   gamePath,
   getGamePage,
   getOtherGames,
-  parseGameId,
+  resolveGameSegment,
+  type GameRef,
 } from '@/lib/game-pages';
 import { formatPeriodLabel } from '@/lib/period';
 import { canonicalUrl } from '@/lib/seo';
@@ -21,12 +22,21 @@ import { PlatinumCard } from '@/components/shared/platinum-card';
 import { ProfilePaceBars } from '@/components/profile/profile-charts';
 
 type Props = {
-  params: Promise<{ gameId: string }>;
+  params: Promise<{ game: string }>;
 };
 
 // Metadata and the page render in the same request; cache() keeps the
-// aggregate lookup to one pass.
-const loadGamePage = cache(getGamePage);
+// segment resolution and aggregate lookup to one pass.
+const loadResolved = cache(resolveGameSegment);
+const loadGamePage = cache((ref: GameRef, userId?: string) =>
+  getGamePage(ref, userId),
+);
+
+const IGDB_PLATFORM_NAMES: Record<string, string> = {
+  PS5: 'PlayStation 5',
+  PS4: 'PlayStation 4',
+  PS3: 'PlayStation 3',
+};
 
 const MONTH_YEAR_FORMATTER = new Intl.DateTimeFormat('en-US', {
   timeZone: 'Europe/Madrid',
@@ -61,9 +71,9 @@ function averageVotesLabel(value: number): string {
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { gameId: raw } = await params;
-  const gameId = parseGameId(raw);
-  if (gameId === null) {
+  const { game: raw } = await params;
+  const resolved = await loadResolved(raw);
+  if (resolved.kind === 'missing') {
     return {
       title: 'Game Not Found | Platinum Showcase',
       robots: { index: false, follow: false },
@@ -71,7 +81,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
 
   const session = await auth();
-  const game = await loadGamePage(gameId, session?.user?.id);
+  const game = await loadGamePage(resolved.ref, session?.user?.id);
   if (!game) {
     return {
       title: 'Game Not Found | Platinum Showcase',
@@ -84,28 +94,38 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title: `${game.name} platinums | Platinum Showcase`,
     description,
-    alternates: { canonical: gamePath(gameId) },
+    alternates: { canonical: gamePath(game.ref) },
   };
 }
 
 export default async function GamePage({ params }: Props) {
-  const { gameId: raw } = await params;
-  const gameId = parseGameId(raw);
-  if (gameId === null) notFound();
+  const { game: raw } = await params;
+  const resolved = await loadResolved(raw);
+  if (resolved.kind === 'missing') notFound();
+  // Old IGDB slugs (community renames) land on the canonical URL with a 301.
+  if (resolved.kind === 'igdb' && !resolved.canonical) {
+    permanentRedirect(gamePath(resolved.ref));
+  }
 
+  const ref = resolved.ref;
   const session = await auth();
   const currentUserId = session?.user?.id;
-  const game = await loadGamePage(gameId, currentUserId);
+  const game = await loadGamePage(ref, currentUserId);
   if (!game) notFound();
 
-  const otherGames = await getOtherGames(gameId);
+  const otherGames = await getOtherGames(ref);
 
-  const pageUrl = canonicalUrl(gamePath(gameId));
+  const pageUrl = canonicalUrl(gamePath(ref));
   const jsonLd = buildGamePageJsonLd({
     name: game.name,
     pageUrl,
     plates: game.topPlates.map((item) => item.platinum),
     platinumUrl: (id) => canonicalUrl(`/platinum/${id}`),
+    image: game.igdb?.coverUrl ?? null,
+    releaseDate: game.igdb?.firstReleaseDate ?? null,
+    platforms: game.platforms.map(
+      ({ platform }) => IGDB_PLATFORM_NAMES[platform] ?? platform,
+    ),
   });
   const exploreHref = `/explore?q=${encodeURIComponent(game.name)}`;
 
@@ -129,51 +149,101 @@ export default async function GamePage({ params }: Props) {
         Back to games
       </Link>
 
-      <header className="panel-solid rounded-2xl p-6 md:p-10">
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-center">
-          <div>
-            <h1 className="break-words font-headline text-4xl font-bold tracking-tight text-balance md:text-5xl">
-              {game.name}
-            </h1>
-            <p className="mt-3 max-w-2xl text-muted-foreground">
-              Platinum trophy screenshots shared by trophy hunters.
-            </p>
+      <header className="panel-solid relative overflow-hidden rounded-2xl p-6 md:p-10">
+        {game.igdb?.backdropUrl ? (
+          <>
+            <Image
+              src={game.igdb.backdropUrl}
+              alt=""
+              aria-hidden
+              fill
+              priority
+              unoptimized
+              sizes="(max-width: 1024px) 100vw, 1024px"
+              className="pointer-events-none absolute inset-0 object-cover opacity-20"
+            />
+            <div
+              className="pointer-events-none absolute inset-0 bg-gradient-to-br from-background/90 via-background/75 to-background/60"
+              aria-hidden
+            />
+          </>
+        ) : null}
+        <div className="relative grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-center">
+          <div
+            className={
+              game.igdb?.coverUrl
+                ? 'flex flex-col gap-5 sm:flex-row sm:items-start'
+                : undefined
+            }
+          >
+            {game.igdb?.coverUrl ? (
+              <Image
+                src={game.igdb.coverUrl}
+                alt={`Cover art for ${game.name}`}
+                width={264}
+                height={374}
+                unoptimized
+                className="h-auto w-28 shrink-0 rounded-lg border border-border/60 object-cover shadow-lg sm:w-36"
+              />
+            ) : null}
+            <div className="min-w-0">
+              <h1 className="break-words font-headline text-4xl font-bold tracking-tight text-balance md:text-5xl">
+                {game.name}
+              </h1>
+              <p className="mt-3 max-w-2xl text-muted-foreground">
+                Platinum trophy screenshots shared by trophy hunters.
+              </p>
 
-            <dl className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-sm">
-              {game.firstSharedAt ? (
+              <dl className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-sm">
+                {game.firstSharedAt ? (
+                  <div className="flex items-center gap-1.5">
+                    <dt className="font-semibold">First shared</dt>
+                    <dd className="text-muted-foreground">
+                      {formatMonthYear(game.firstSharedAt)}
+                    </dd>
+                  </div>
+                ) : null}
+                {game.latestSharedAt ? (
+                  <div className="flex items-center gap-1.5">
+                    <dt className="font-semibold">Latest activity</dt>
+                    <dd className="text-muted-foreground">
+                      {formatMonthYear(game.latestSharedAt)}
+                    </dd>
+                  </div>
+                ) : null}
                 <div className="flex items-center gap-1.5">
-                  <dt className="font-semibold">First shared</dt>
+                  <dt className="font-semibold">Avg. votes</dt>
                   <dd className="text-muted-foreground">
-                    {formatMonthYear(game.firstSharedAt)}
+                    {averageVotesLabel(game.averageVotes)} per platinum
                   </dd>
                 </div>
-              ) : null}
-              {game.latestSharedAt ? (
-                <div className="flex items-center gap-1.5">
-                  <dt className="font-semibold">Latest activity</dt>
-                  <dd className="text-muted-foreground">
-                    {formatMonthYear(game.latestSharedAt)}
-                  </dd>
-                </div>
-              ) : null}
-              <div className="flex items-center gap-1.5">
-                <dt className="font-semibold">Avg. votes</dt>
-                <dd className="text-muted-foreground">
-                  {averageVotesLabel(game.averageVotes)} per platinum
-                </dd>
+              </dl>
+
+              <div className="mt-6 flex flex-wrap items-center gap-3">
+                <Button asChild>
+                  <Link href={currentUserId ? '/upload' : '/login?callbackUrl=/upload'}>
+                    <Trophy className="h-4 w-4" aria-hidden />
+                    {currentUserId ? 'Upload a platinum' : 'Sign in to upload'}
+                  </Link>
+                </Button>
+                <Button asChild variant="outline">
+                  <Link href={exploreHref}>Browse all in Explore</Link>
+                </Button>
               </div>
-            </dl>
 
-            <div className="mt-6 flex flex-wrap items-center gap-3">
-              <Button asChild>
-                <Link href={currentUserId ? '/upload' : '/login?callbackUrl=/upload'}>
-                  <Trophy className="h-4 w-4" aria-hidden />
-                  {currentUserId ? 'Upload a platinum' : 'Sign in to upload'}
-                </Link>
-              </Button>
-              <Button asChild variant="outline">
-                <Link href={exploreHref}>Browse all in Explore</Link>
-              </Button>
+              {game.igdb ? (
+                <p className="mt-4 text-[11px] text-muted-foreground">
+                  Game data from{' '}
+                  <a
+                    href="https://www.igdb.com/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline underline-offset-2 hover:text-foreground"
+                  >
+                    IGDB.com
+                  </a>
+                </p>
+              ) : null}
             </div>
           </div>
 
@@ -431,13 +501,13 @@ export default async function GamePage({ params }: Props) {
               {otherGames.length > 0 ? (
                 <ol className="mt-4 space-y-3">
                   {otherGames.map((other, index) => (
-                    <li key={other.gameId} className="flex items-start gap-3">
+                    <li key={gamePath(other.ref)} className="flex items-start gap-3">
                       <span className="tabular w-5 shrink-0 text-sm font-bold text-muted-foreground">
                         {index + 1}
                       </span>
                       <div className="min-w-0 flex-1">
                         <Link
-                          href={gamePath(other.gameId)}
+                          href={gamePath(other.ref)}
                           className="block truncate text-sm font-semibold transition-colors hover:text-primary"
                         >
                           {other.name}

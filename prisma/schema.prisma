@@ -269,6 +269,8 @@ model Platinum {
   title             String?
   gameName          String
   gameId            Int?
+  // Optional IGDB link (canonical source when present; gameId stays RAWG).
+  igdbId            Int?
   platform          String
   platinumDate      DateTime
   isSpoiler         Boolean          @default(false)
@@ -293,12 +295,35 @@ model Platinum {
 
   @@unique([userId, hash])
   @@index([gameId])
+  @@index([igdbId])
   @@index([hash])
   @@index([monthlyVotesMonth, monthlyVotes])
   @@index([moderationStatus])
   @@index([userId, createdAt])
   @@index([userId, platinumDate(sort: Desc)])
   @@index([userId, moderationStatus, platinumDate(sort: Desc)])
+}
+
+// Local cache of the IGDB metadata a plate links to (slug, name, cover art).
+// Internal identity is the IGDB id; the slug is the public URL and can change
+// when the community renames a game, so old slugs keep resolving via alias.
+model IgdbGame {
+  id               Int       @id
+  slug             String    @unique
+  name             String
+  coverImageId     String?
+  backdropImageId  String?
+  firstReleaseDate DateTime?
+  fetchedAt        DateTime  @default(now())
+}
+
+// Previous slugs of an IGDB game, used to 301 old /games/<slug> links.
+model IgdbSlugAlias {
+  oldSlug   String   @id
+  igdbId    Int
+  createdAt DateTime @default(now())
+
+  @@index([igdbId])
 }
 
 // One report per user per plate: re-reporting updates the existing row.

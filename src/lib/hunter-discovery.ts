@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma';
 import { toUserView } from '@/lib/data';
+import { linkedGameKey } from '@/lib/game-ref';
 import {
   suggestionReason,
   suggestionScore,
@@ -59,7 +60,7 @@ export async function getMutualHunters(
  * "Hunters you may know". Suggestions combine explicit signals, in order:
  *   1. They already follow you (easy follow-back).
  *   2. Followed by hunters you follow (friends of friends).
- *   3. You both platinumed the same published games (RAWG `gameId`).
+ *   3. You both platinumed the same published games (IGDB or RAWG game link).
  *   4. Active hunters with published votes as a cold-start fallback.
  * Already-followed hunters and the viewer are never suggested.
  */
@@ -85,10 +86,9 @@ export async function getHunterSuggestions(
       where: {
         userId: viewerId,
         moderationStatus: 'PUBLISHED',
-        gameId: { not: null },
+        OR: [{ igdbId: { not: null } }, { gameId: { not: null } }],
       },
-      distinct: ['gameId'],
-      select: { gameId: true },
+      select: { igdbId: true, gameId: true },
     }),
   ]);
 
@@ -98,9 +98,27 @@ export async function getHunterSuggestions(
   const connectorNameById = new Map(
     followingEdges.map((edge) => [edge.followingId, edge.following.username]),
   );
-  const gameIds = myGames
-    .map((game) => game.gameId)
-    .filter((gameId): gameId is number => gameId !== null);
+  const myIgdbIds = [
+    ...new Set(
+      myGames
+        .map((game) => game.igdbId)
+        .filter((id): id is number => id !== null),
+    ),
+  ];
+  const myRawgIds = [
+    ...new Set(
+      myGames
+        .filter((game) => game.igdbId === null)
+        .map((game) => game.gameId)
+        .filter((id): id is number => id !== null),
+    ),
+  ];
+  const sharedWhere = [
+    ...(myIgdbIds.length > 0 ? [{ igdbId: { in: myIgdbIds } }] : []),
+    ...(myRawgIds.length > 0
+      ? [{ gameId: { in: myRawgIds }, igdbId: null }]
+      : []),
+  ];
 
   const [fofEdges, sharedRows, popularRows] = await Promise.all([
     followingIds.length > 0
@@ -112,15 +130,20 @@ export async function getHunterSuggestions(
           select: { followerId: true, followingId: true },
         })
       : Promise.resolve([]),
-    gameIds.length > 0
+    sharedWhere.length > 0
       ? prisma.platinum.findMany({
           where: {
             moderationStatus: 'PUBLISHED',
-            gameId: { in: gameIds },
+            OR: sharedWhere,
             userId: { notIn: excluded },
             user: { username: { not: null } },
           },
-          select: { userId: true, gameId: true, gameName: true },
+          select: {
+            userId: true,
+            igdbId: true,
+            gameId: true,
+            gameName: true,
+          },
           orderBy: [{ votes: 'desc' }, { platinumDate: 'desc' }],
         })
       : Promise.resolve([]),
@@ -146,12 +169,14 @@ export async function getHunterSuggestions(
     connectorsByUser.set(edge.followingId, set);
   }
 
-  // Shared published games, de-duplicated per hunter.
-  const sharedGamesByUser = new Map<string, Map<number, string>>();
+  // Shared published games, de-duplicated per hunter by canonical game key
+  // (IGDB id wins over RAWG id, matching the game pages).
+  const sharedGamesByUser = new Map<string, Map<string, string>>();
   for (const row of sharedRows) {
-    if (row.gameId === null) continue;
-    const games = sharedGamesByUser.get(row.userId) ?? new Map<number, string>();
-    if (!games.has(row.gameId)) games.set(row.gameId, row.gameName);
+    const key = linkedGameKey(row);
+    if (key === null) continue;
+    const games = sharedGamesByUser.get(row.userId) ?? new Map<string, string>();
+    if (!games.has(key)) games.set(key, row.gameName);
     sharedGamesByUser.set(row.userId, games);
   }
 

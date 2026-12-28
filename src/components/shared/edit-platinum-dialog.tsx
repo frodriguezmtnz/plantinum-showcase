@@ -52,6 +52,7 @@ export interface EditablePlatinum {
   title?: string | null;
   gameName: string;
   gameId?: number | null;
+  igdbId?: number | null;
   platform: 'PS3' | 'PS4' | 'PS5';
   platinumDate: string;
   isSpoiler: boolean;
@@ -85,6 +86,9 @@ export function EditPlatinumDialog({
   const [open, setOpen] = useState(false);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [gameId, setGameId] = useState<number | null>(platinum.gameId ?? null);
+  const [igdbId, setIgdbId] = useState<number | null>(
+    platinum.igdbId ?? null,
+  );
   const [isPending, startTransition] = useTransition();
 
   const form = useForm<PlatinumMetaInputValues, unknown, PlatinumMetaValues>({
@@ -100,6 +104,7 @@ export function EditPlatinumDialog({
       // Re-sync with the (possibly stale) prop each time the dialog opens.
       form.reset(toDefaults(platinum));
       setGameId(platinum.gameId ?? null);
+      setIgdbId(platinum.igdbId ?? null);
     }
   }
 
@@ -109,6 +114,7 @@ export function EditPlatinumDialog({
         title: values.title,
         gameName: values.gameName,
         gameId,
+        igdbId,
         platform: values.platform,
         platinumDate: values.platinumDate.toISOString(),
         isSpoiler: values.isSpoiler,
@@ -195,9 +201,11 @@ export function EditPlatinumDialog({
                       key={`${platinum.id}-${open}`}
                       value={field.value}
                       gameId={gameId}
-                      onChange={({ name, gameId: nextGameId }) => {
+                      igdbId={igdbId}
+                      onChange={({ name, gameId: nextGameId, igdbId: nextIgdbId }) => {
                         field.onChange(name);
                         setGameId(nextGameId);
+                        setIgdbId(nextIgdbId);
                       }}
                       name={field.name}
                       onBlur={field.onBlur}

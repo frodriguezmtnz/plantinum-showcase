@@ -45,6 +45,28 @@ export function Footer() {
         </nav>
 
         <p className="footer-disclaimer max-w-2xl text-xs leading-relaxed">
+          Game data provided by{' '}
+          <a
+            href="https://www.igdb.com/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline underline-offset-2 hover:text-foreground"
+          >
+            IGDB.com
+          </a>{' '}
+          and{' '}
+          <a
+            href="https://rawg.io/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline underline-offset-2 hover:text-foreground"
+          >
+            RAWG
+          </a>
+          .
+        </p>
+
+        <p className="footer-disclaimer max-w-2xl text-xs leading-relaxed">
           Platinum Showcase is an independent, fan-made project and is not affiliated
           with, endorsed by, or sponsored by Sony Interactive Entertainment. All
           trademarks and game content belong to their respective owners.

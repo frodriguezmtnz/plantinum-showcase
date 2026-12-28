@@ -1,6 +1,7 @@
 'use client';
 
 import { forwardRef, useEffect, useId, useRef, useState } from 'react';
+import Image from 'next/image';
 import { CheckCircle2, Loader2, Search } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
@@ -13,7 +14,12 @@ interface GameNameFieldProps
   > {
   value: string;
   gameId: number | null;
-  onChange: (next: { name: string; gameId: number | null }) => void;
+  igdbId: number | null;
+  onChange: (next: {
+    name: string;
+    gameId: number | null;
+    igdbId: number | null;
+  }) => void;
   disabled?: boolean;
   placeholder?: string;
   id?: string;
@@ -30,15 +36,17 @@ const MIN_QUERY_LENGTH = 2;
 const DEBOUNCE_MS = 300;
 
 /**
- * Game title input backed by RAWG. Selecting a result pins the canonical title
- * and its `gameId`; typing invalidates the link so name and id never drift.
- * Without a server key (or on API failure) it behaves like a plain input.
+ * Game title input backed by IGDB (RAWG fallback). Selecting a result pins the
+ * canonical title and its `igdbId` (or `gameId` for RAWG results); typing
+ * invalidates the link so name and id never drift. Without a server provider
+ * (or on API failure) it behaves like a plain input.
  */
 export const GameNameField = forwardRef<HTMLInputElement, GameNameFieldProps>(
   function GameNameField(
     {
       value,
       gameId,
+      igdbId,
       onChange,
       disabled = false,
       placeholder = 'e.g., Elden Ring',
@@ -50,7 +58,7 @@ export const GameNameField = forwardRef<HTMLInputElement, GameNameFieldProps>(
   ) {
   const listId = useId();
   const containerRef = useRef<HTMLDivElement>(null);
-  const suppressQueryRef = useRef<string | null>(null);
+  const linked = gameId !== null || igdbId !== null;
   const [results, setResults] = useState<GameSuggestion[]>([]);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -62,12 +70,7 @@ export const GameNameField = forwardRef<HTMLInputElement, GameNameFieldProps>(
   const tooShort = query.length < MIN_QUERY_LENGTH;
 
   useEffect(() => {
-    if (disabled || tooShort || gameId !== null) {
-      return;
-    }
-    // Just picked an IGDB fallback title: keep it as manual text, no re-search.
-    if (suppressQueryRef.current === query.toLowerCase()) {
-      suppressQueryRef.current = null;
+    if (disabled || tooShort || linked) {
       return;
     }
 
@@ -103,7 +106,7 @@ export const GameNameField = forwardRef<HTMLInputElement, GameNameFieldProps>(
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query, tooShort, gameId, disabled, refreshKey]);
+  }, [query, tooShort, linked, disabled, refreshKey]);
 
   useEffect(() => {
     function onPointerDown(event: PointerEvent) {
@@ -116,28 +119,26 @@ export const GameNameField = forwardRef<HTMLInputElement, GameNameFieldProps>(
   }, []);
 
   function selectGame(game: GameSuggestion) {
-    if (game.provider === 'rawg') {
-      onChange({ name: game.name, gameId: game.id });
-    } else {
-      // IGDB ids live in a different space than RAWG: keep the plate unlinked
-      // (it still matches by normalised name) and avoid re-opening the list.
-      suppressQueryRef.current = game.name.trim().toLowerCase();
-      onChange({ name: game.name, gameId: null });
-    }
+    // IGDB ids and RAWG ids live in separate numeric spaces: only one link
+    // is kept at a time (IGDB results carry the canonical igdbId).
+    onChange({
+      name: game.name,
+      gameId: game.provider === 'rawg' ? game.id : null,
+      igdbId: game.provider === 'igdb' ? game.id : null,
+    });
     setOpen(false);
     setResults([]);
   }
 
   function clearLink() {
-    onChange({ name: value, gameId: null });
+    onChange({ name: value, gameId: null, igdbId: null });
     setResults([]);
     setOpen(false);
     setRefreshKey((key) => key + 1);
   }
 
   function handleInput(next: string) {
-    suppressQueryRef.current = null;
-    onChange({ name: next, gameId: null });
+    onChange({ name: next, gameId: null, igdbId: null });
     setResults([]);
     setOpen(false);
   }
@@ -164,12 +165,12 @@ export const GameNameField = forwardRef<HTMLInputElement, GameNameFieldProps>(
     }
   }
 
-  const showSuggestions = open && !tooShort && !disabled && gameId === null;
+  const showSuggestions = open && !tooShort && !disabled && !linked;
   const noMatches =
     showSuggestions && !loading && results.length === 0 && configured !== false;
   const activeId =
     activeIndex >= 0 && results[activeIndex]
-      ? `${listId}-${results[activeIndex]!.id}`
+      ? `${listId}-${results[activeIndex]!.provider}-${results[activeIndex]!.id}`
       : undefined;
   const hasRawgResults = results.some((game) => game.provider === 'rawg');
   const hasIgdbResults = results.some((game) => game.provider === 'igdb');
@@ -188,7 +189,7 @@ export const GameNameField = forwardRef<HTMLInputElement, GameNameFieldProps>(
           value={value}
           onChange={(event) => handleInput(event.target.value)}
           onFocus={() => {
-            if (!tooShort && gameId === null && results.length === 0) {
+            if (!tooShort && !linked && results.length === 0) {
               setRefreshKey((key) => key + 1);
             }
           }}
@@ -203,7 +204,7 @@ export const GameNameField = forwardRef<HTMLInputElement, GameNameFieldProps>(
           aria-activedescendant={activeId}
           className={cn('pl-9 pr-9', className)}
         />
-        {loading && !tooShort && gameId === null && (
+        {loading && !tooShort && !linked && (
           <Loader2
             className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground"
             aria-hidden
@@ -211,11 +212,11 @@ export const GameNameField = forwardRef<HTMLInputElement, GameNameFieldProps>(
         )}
       </div>
 
-      {gameId !== null ? (
+      {linked ? (
         <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-1 font-semibold text-live">
             <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
-            Linked to RAWG
+            Linked to {igdbId !== null ? 'IGDB' : 'RAWG'}
           </span>
           <button
             type="button"
@@ -242,8 +243,8 @@ export const GameNameField = forwardRef<HTMLInputElement, GameNameFieldProps>(
           >
             {results.map((game, index) => (
               <li
-                key={game.id}
-                id={`${listId}-${game.id}`}
+                key={`${game.provider}-${game.id}`}
+                id={`${listId}-${game.provider}-${game.id}`}
                 role="option"
                 aria-selected={index === activeIndex}
               >
@@ -253,18 +254,34 @@ export const GameNameField = forwardRef<HTMLInputElement, GameNameFieldProps>(
                   onClick={() => selectGame(game)}
                   onMouseEnter={() => setActiveIndex(index)}
                   className={cn(
-                    'w-full rounded-md px-3 py-2 text-left transition-colors',
+                    'flex w-full items-center gap-3 rounded-md px-3 py-2 text-left transition-colors',
                     index === activeIndex
                       ? 'bg-primary/10 text-foreground'
                       : 'hover:bg-muted/60',
                   )}
                 >
-                  <span className="block truncate text-sm font-medium">
-                    {game.name}
-                  </span>
-                  <span className="block text-xs text-muted-foreground">
-                    {game.released ? game.released.slice(0, 4) : 'Year unknown'}
-                    {game.provider === 'igdb' ? ' · IGDB' : ''}
+                  {game.backgroundImage ? (
+                    <Image
+                      src={game.backgroundImage}
+                      alt=""
+                      width={32}
+                      height={44}
+                      unoptimized
+                      className="h-11 w-8 shrink-0 rounded object-cover"
+                    />
+                  ) : null}
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium">
+                      {game.name}
+                    </span>
+                    <span className="block text-xs text-muted-foreground">
+                      {game.released
+                        ? game.released.slice(0, 4)
+                        : 'Year unknown'}
+                      {game.provider === 'igdb'
+                        ? ' · IGDB'
+                        : ' · RAWG'}
+                    </span>
                   </span>
                 </button>
               </li>

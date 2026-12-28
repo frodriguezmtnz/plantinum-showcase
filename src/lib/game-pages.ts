@@ -8,10 +8,29 @@ import {
   type User,
 } from '@/lib/data';
 import type { JsonLdData } from '@/lib/json-ld';
+import type { Prisma } from '@/generated/prisma/client';
 import { getCurrentPeriod, shiftPeriod } from '@/lib/period';
+import {
+  gamePath,
+  linkedGameKey,
+  parseGameSegment,
+  type GameRef,
+} from '@/lib/game-ref';
+import {
+  getCachedIgdbGameBySlug,
+  getCachedIgdbGamesByIds,
+  resolveIgdbSlug,
+  type IgdbGameView,
+} from '@/lib/igdb-games';
 
-/** RAWG ids are small positive integers; anything else is not a game page. */
-export const MAX_GAME_ID = 2_000_000_000;
+export {
+  MAX_GAME_ID,
+  gamePath,
+  parseGameId,
+  parseGameSegment,
+  parseIgdbSlug,
+  type GameRef,
+} from '@/lib/game-ref';
 
 export const GAME_PAGE_LATEST_LIMIT = 24;
 export const GAME_PAGE_TOP_LIMIT = 6;
@@ -22,25 +41,6 @@ export const GAME_ACTIVITY_MONTHS = 12;
 const PUBLISHED_ONLY = { moderationStatus: 'PUBLISHED' as const };
 
 const PLATFORM_ORDER = ['PS5', 'PS4', 'PS3'];
-
-/**
- * RAWG game ids are parsed from the route segment. Only plain positive
- * integers inside the sane id range are accepted; decimals, signs, exponents
- * and out-of-range values fall through to a 404.
- */
-export function parseGameId(raw: string): number | null {
-  const value = raw.trim();
-  if (!/^\d+$/.test(value)) return null;
-  const parsed = Number(value);
-  if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > MAX_GAME_ID) {
-    return null;
-  }
-  return parsed;
-}
-
-export function gamePath(gameId: number): string {
-  return `/games/${gameId}`;
-}
 
 export interface GameNameRow {
   gameName: string;
@@ -195,13 +195,14 @@ export function buildGameActivity(
 
 export interface OtherGameRow {
   gameId: number | null;
+  igdbId?: number | null;
   gameName: string;
   votes: number;
   createdAt: Date | string;
 }
 
 export interface OtherGameEntry {
-  gameId: number;
+  ref: GameRef;
   name: string;
   plateCount: number;
   totalVotes: number;
@@ -209,32 +210,59 @@ export interface OtherGameEntry {
 
 /**
  * Other public games for the sidebar, ranked by published plate count then
- * votes. Only linked game ids have a game page, so unlinked rows are skipped.
+ * votes. IGDB-linked plates use their IGDB slug and name; RAWG-linked ones
+ * keep their numeric id. Unlinked rows are skipped (they have no game page),
+ * as are IGDB groups whose cached metadata is missing.
  */
 export function pickOtherGames(
   rows: OtherGameRow[],
-  excludeGameId: number,
+  exclude: GameRef | number,
   limit: number = GAME_PAGE_OTHER_LIMIT,
+  igdbGames: Map<number, IgdbGameView> = new Map(),
 ): OtherGameEntry[] {
-  const byGame = new Map<number, OtherGameRow[]>();
+  const excludeKey =
+    typeof exclude === 'number'
+      ? `rawg:${exclude}`
+      : exclude.source === 'rawg'
+        ? `rawg:${exclude.gameId}`
+        : null;
+  const excludeIgdbSlug = typeof exclude === 'number' ? null : exclude.source === 'igdb' ? exclude.slug : null;
+
+  const byGame = new Map<string, OtherGameRow[]>();
   for (const row of rows) {
-    if (row.gameId === null || row.gameId === excludeGameId) continue;
-    const group = byGame.get(row.gameId);
+    const key = linkedGameKey(row);
+    if (key === null || (excludeKey !== null && key === excludeKey)) continue;
+    const group = byGame.get(key);
     if (group) group.push(row);
-    else byGame.set(row.gameId, [row]);
+    else byGame.set(key, [row]);
   }
 
   const entries: OtherGameEntry[] = [];
-  for (const [gameId, gameRows] of byGame) {
-    const name = pickCanonicalGameName(
+  for (const [key, gameRows] of byGame) {
+    const plateName = pickCanonicalGameName(
       gameRows.map((row) => ({
         gameName: row.gameName,
         createdAt: row.createdAt,
       })),
     );
-    if (!name) continue;
+    if (!plateName) continue;
+
+    let ref: GameRef;
+    let name = plateName;
+    if (key.startsWith('igdb:')) {
+      const igdbId = Number(key.slice('igdb:'.length));
+      const meta = igdbGames.get(igdbId);
+      if (!meta) continue;
+      if (excludeIgdbSlug !== null && meta.slug === excludeIgdbSlug) continue;
+      ref = { source: 'igdb', slug: meta.slug };
+      name = meta.name;
+    } else {
+      const gameId = Number(key.slice('rawg:'.length));
+      ref = { source: 'rawg', gameId };
+    }
+
     entries.push({
-      gameId,
+      ref,
       name,
       plateCount: gameRows.length,
       totalVotes: gameRows.reduce((sum, row) => sum + row.votes, 0),
@@ -251,8 +279,15 @@ export function pickOtherGames(
 }
 
 export interface GamePageData {
-  gameId: number;
+  /** Canonical reference of the page (IGDB slug or RAWG numeric id). */
+  ref: GameRef;
+  /** RAWG id for legacy pages; null on IGDB pages. */
+  gameId: number | null;
+  /** IGDB id for IGDB pages; null on legacy RAWG pages. */
+  igdbId: number | null;
   name: string;
+  /** IGDB metadata (slug, cover, backdrop) on IGDB pages; null on RAWG ones. */
+  igdb: IgdbGameView | null;
   plateCount: number;
   hunterCount: number;
   totalVotes: number;
@@ -273,6 +308,7 @@ const GAME_PLATE_SELECT = {
   title: true,
   gameName: true,
   gameId: true,
+  igdbId: true,
   platform: true,
   platinumDate: true,
   isSpoiler: true,
@@ -289,32 +325,74 @@ const GAME_PLATE_SELECT = {
 } as const;
 
 /**
- * Aggregated public page for one RAWG game id. The game identity is the
- * linked id plus an exact case-insensitive name fallback for unlinked plates
- * (only when `gameId` is null, so two different games with the same title can
- * never merge). Everything is computed from PUBLISHED plates only.
+ * Aggregated public page for one game (IGDB slug or legacy RAWG id). The game
+ * identity is the linked id plus an exact case-insensitive name fallback for
+ * completely unlinked plates (`gameId` and `igdbId` null), so two different
+ * games with the same title can never merge. IGDB wins when a plate carries
+ * both ids. Everything is computed from PUBLISHED plates only.
  */
 export async function getGamePage(
-  gameId: number,
+  game: GameRef | number,
   currentUserId?: string,
   now: Date = new Date(),
 ): Promise<GamePageData | null> {
-  const linkedRows = await prisma.platinum.findMany({
-    where: { ...PUBLISHED_ONLY, gameId },
-    select: { gameName: true, createdAt: true },
-  });
-  if (linkedRows.length === 0) return null;
+  const ref: GameRef =
+    typeof game === 'number' ? { source: 'rawg', gameId: game } : game;
 
-  const name = pickCanonicalGameName(linkedRows);
-  if (!name) return null;
+  let linkedRows: { gameName: string; createdAt: Date }[];
+  let where: Prisma.PlatinumWhereInput;
+  let name: string;
+  let igdb: IgdbGameView | null = null;
+  let gameId: number | null = null;
+  let igdbId: number | null = null;
 
-  const where = {
-    ...PUBLISHED_ONLY,
-    OR: [
-      { gameId },
-      { gameId: null, gameName: { equals: name, mode: 'insensitive' as const } },
-    ],
-  };
+  if (ref.source === 'rawg') {
+    gameId = ref.gameId;
+    linkedRows = await prisma.platinum.findMany({
+      where: { ...PUBLISHED_ONLY, gameId, igdbId: null },
+      select: { gameName: true, createdAt: true },
+    });
+    if (linkedRows.length === 0) return null;
+
+    const canonical = pickCanonicalGameName(linkedRows);
+    if (!canonical) return null;
+    name = canonical;
+    where = {
+      ...PUBLISHED_ONLY,
+      OR: [
+        { gameId, igdbId: null },
+        {
+          gameId: null,
+          igdbId: null,
+          gameName: { equals: canonical, mode: 'insensitive' as const },
+        },
+      ],
+    };
+  } else {
+    igdb = await getCachedIgdbGameBySlug(ref.slug);
+    if (!igdb) return null;
+    igdbId = igdb.id;
+    linkedRows = await prisma.platinum.findMany({
+      where: { ...PUBLISHED_ONLY, igdbId: igdb.id },
+      select: { gameName: true, createdAt: true },
+    });
+    if (linkedRows.length === 0) return null;
+
+    name = igdb.name;
+    const plateName = pickCanonicalGameName(linkedRows);
+    const fallbackNames = [plateName, igdb.name].filter(
+      (value): value is string => Boolean(value),
+    );
+    const unlinkedMatches = [...new Set(fallbackNames)].map((candidate) => ({
+      gameId: null,
+      igdbId: null,
+      gameName: { equals: candidate, mode: 'insensitive' as const },
+    }));
+    where = {
+      ...PUBLISHED_ONLY,
+      OR: [{ igdbId: igdb.id }, ...unlinkedMatches],
+    };
+  }
 
   const [
     totals,
@@ -415,8 +493,11 @@ export async function getGamePage(
   }
 
   return {
+    ref,
     gameId,
+    igdbId,
     name,
+    igdb,
     plateCount,
     hunterCount: hunterGroups.length,
     totalVotes,
@@ -442,64 +523,148 @@ export async function getGamePage(
 
 /**
  * Other public games for the sidebar, from our own published plates only.
- * Cheap enough at this scale: one lightweight query over linked plates.
+ * Cheap enough at this scale: one lightweight query over linked plates plus
+ * cached IGDB metadata for slug/name.
  */
 export async function getOtherGames(
-  excludeGameId: number,
+  exclude: GameRef | number,
   limit: number = GAME_PAGE_OTHER_LIMIT,
 ): Promise<OtherGameEntry[]> {
   const rows = await prisma.platinum.findMany({
-    where: { ...PUBLISHED_ONLY, gameId: { not: null } },
-    select: { gameId: true, gameName: true, votes: true, createdAt: true },
+    where: {
+      ...PUBLISHED_ONLY,
+      OR: [{ igdbId: { not: null } }, { gameId: { not: null } }],
+    },
+    select: {
+      gameId: true,
+      igdbId: true,
+      gameName: true,
+      votes: true,
+      createdAt: true,
+    },
   });
-  return pickOtherGames(rows, excludeGameId, limit);
+  const igdbIds = rows
+    .map((row) => row.igdbId)
+    .filter((id): id is number => id !== null);
+  const igdbGames = await getCachedIgdbGamesByIds(igdbIds);
+  return pickOtherGames(rows, exclude, limit, igdbGames);
 }
 
 export interface PublicGameEntry {
-  gameId: number;
+  ref: GameRef;
   lastModified: Date | null;
 }
 
 /**
- * Game ids that have at least one published plate, with the newest plate
- * creation time as a cheap `lastModified` for the sitemap. Games whose plates
- * are all hidden/under review are not public pages and stay out.
+ * Game pages that have at least one published plate, with the newest plate
+ * creation time as a cheap `lastModified` for the sitemap. IGDB groups win
+ * over RAWG when a plate carries both ids; IGDB groups without cached slug
+ * are skipped since they have no resolvable URL.
  */
-export async function getPublicGameIds(): Promise<PublicGameEntry[]> {
-  const rows = await prisma.platinum.groupBy({
-    by: ['gameId'],
-    where: { ...PUBLISHED_ONLY, gameId: { not: null } },
-    _max: { createdAt: true },
-    orderBy: { gameId: 'asc' },
-  });
+export async function getPublicGameEntries(): Promise<PublicGameEntry[]> {
+  const [igdbRows, rawgRows] = await Promise.all([
+    prisma.platinum.groupBy({
+      by: ['igdbId'],
+      where: { ...PUBLISHED_ONLY, igdbId: { not: null } },
+      _max: { createdAt: true },
+    }),
+    prisma.platinum.groupBy({
+      by: ['gameId'],
+      where: { ...PUBLISHED_ONLY, gameId: { not: null }, igdbId: null },
+      _max: { createdAt: true },
+    }),
+  ]);
 
-  return rows.flatMap((row) =>
-    row.gameId === null
-      ? []
-      : [{ gameId: row.gameId, lastModified: row._max.createdAt ?? null }],
+  const igdbIds = igdbRows
+    .map((row) => row.igdbId)
+    .filter((id): id is number => id !== null);
+  const igdbGames = await getCachedIgdbGamesByIds(igdbIds);
+
+  const entries: PublicGameEntry[] = [];
+  for (const row of igdbRows) {
+    if (row.igdbId === null) continue;
+    const meta = igdbGames.get(row.igdbId);
+    if (!meta) continue;
+    entries.push({
+      ref: { source: 'igdb', slug: meta.slug },
+      lastModified: row._max.createdAt ?? null,
+    });
+  }
+  for (const row of rawgRows) {
+    if (row.gameId === null) continue;
+    entries.push({
+      ref: { source: 'rawg', gameId: row.gameId },
+      lastModified: row._max.createdAt ?? null,
+    });
+  }
+  return entries.sort((a, b) =>
+    gamePath(a.ref).localeCompare(gamePath(b.ref)),
   );
 }
 
+export type GameSegmentResolution =
+  | { kind: 'rawg'; ref: GameRef }
+  | {
+      kind: 'igdb';
+      ref: GameRef;
+      game: IgdbGameView;
+      /** False when the requested slug was an old alias (301 to ref). */
+      canonical: boolean;
+    }
+  | { kind: 'missing' };
+
 /**
- * schema.org CollectionPage for a game: the game itself (name only, no
- * invented ratings) plus the ordered list of featured plates.
+ * Resolve the `/games/[game]` segment: numeric ids stay RAWG pages; slugs are
+ * resolved against the IGDB cache (refreshing, aliasing or asking IGDB once
+ * for a never-seen game).
+ */
+export async function resolveGameSegment(
+  raw: string,
+): Promise<GameSegmentResolution> {
+  const parsed = parseGameSegment(raw);
+  if (!parsed) return { kind: 'missing' };
+  if (parsed.source === 'rawg') return { kind: 'rawg', ref: parsed };
+
+  const resolved = await resolveIgdbSlug(parsed.slug);
+  if (resolved.status === 'missing') return { kind: 'missing' };
+  return {
+    kind: 'igdb',
+    ref: { source: 'igdb', slug: resolved.game.slug },
+    game: resolved.game,
+    canonical: resolved.status === 'ok',
+  };
+}
+
+/**
+ * schema.org CollectionPage for a game: the game itself (name, and optional
+ * IGDB cover/release/platforms — no invented ratings) plus the ordered list of
+ * featured plates.
  */
 export function buildGamePageJsonLd(options: {
   name: string;
   pageUrl: string;
   plates: { id: string; title: string | null; gameName: string }[];
   platinumUrl: (id: string) => string;
+  image?: string | null;
+  releaseDate?: string | null;
+  platforms?: string[];
 }): JsonLdData {
   const { name, pageUrl, plates, platinumUrl } = options;
+  const mainEntity: Record<string, unknown> = {
+    '@type': 'VideoGame',
+    name,
+  };
+  if (options.image) mainEntity.image = options.image;
+  if (options.releaseDate) mainEntity.datePublished = options.releaseDate;
+  if (options.platforms && options.platforms.length > 0) {
+    mainEntity.gamePlatform = options.platforms;
+  }
   return {
     '@context': 'https://schema.org',
     '@type': 'CollectionPage',
     name: `${name} platinums`,
     url: pageUrl,
-    mainEntity: {
-      '@type': 'VideoGame',
-      name,
-    },
+    mainEntity,
     hasPart: {
       '@type': 'ItemList',
       itemListElement: plates.map((plate, index) => ({

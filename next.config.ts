@@ -29,6 +29,15 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   // Do not advertise the framework in every response.
   poweredByHeader: false,
+  images: {
+    remotePatterns: [
+      {
+        protocol: 'https',
+        hostname: 'images.igdb.com',
+        pathname: '/igdb/image/upload/**',
+      },
+    ],
+  },
   // Keep the mailer out of the bundle: nodemailer loads optional transports and
   // is only used from server actions.
   serverExternalPackages: ['nodemailer'],

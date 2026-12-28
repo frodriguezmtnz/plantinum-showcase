@@ -66,6 +66,7 @@ import {
   type PlatinumModerationOp,
 } from "@/lib/moderation-core";
 import { revalidateGameIndex } from "@/lib/game-cache";
+import { getIgdbGameById } from "@/lib/igdb-games";
 
 export type { ModerationDecision, PlatinumModerationOp } from "@/lib/moderation-core";
 
@@ -73,16 +74,22 @@ const MAX_FILE_BYTES = 4 * 1024 * 1024;
 const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_EDGE = 1600;
 
-/** RAWG ids are positive integers; anything else (or missing) becomes null. */
+/**
+ * Provider game ids (RAWG or IGDB) are positive integers; anything else (or
+ * missing) becomes null. IGDB wins when both are sent by the form.
+ */
 function parseGameId(value: unknown): number | null {
+  const max = 2_147_483_647; // Postgres Int4 upper bound
   if (typeof value === "number") {
-    return Number.isInteger(value) && value > 0 ? value : null;
+    return Number.isInteger(value) && value > 0 && value <= max ? value : null;
   }
   if (typeof value === "string") {
     const trimmed = value.trim();
     if (!/^\d+$/.test(trimmed)) return null;
     const parsed = Number(trimmed);
-    return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+    return Number.isInteger(parsed) && parsed > 0 && parsed <= max
+      ? parsed
+      : null;
   }
   return null;
 }
@@ -397,7 +404,9 @@ export async function uploadPlatinum(formData: FormData) {
     };
   }
 
-  const gameId = parseGameId(formData.get("gameId"));
+  const igdbId = parseGameId(formData.get("igdbId"));
+  const gameId =
+    igdbId === null ? parseGameId(formData.get("gameId")) : null;
 
   const file = formData.get("screenshot");
   if (!(file instanceof File) || file.size === 0) {
@@ -479,6 +488,13 @@ export async function uploadPlatinum(formData: FormData) {
   const imageHint = buildImageHint(parsed.data.gameName);
   const screeningEnabled = isAiTriageConfigured();
 
+  // Cache the IGDB slug/cover metadata now so the plate's game page resolves
+  // by slug. Best-effort: a failed lookup never blocks the upload, and the
+  // slug is resolved lazily on first visit if needed.
+  if (igdbId !== null) {
+    await getIgdbGameById(igdbId);
+  }
+
   try {
     // Content-addressed bytes a moderator already confirmed as disallowed
     // bypass the classifier entirely: they never go public, not even briefly.
@@ -493,6 +509,7 @@ export async function uploadPlatinum(formData: FormData) {
         title: parsed.data.title,
         gameName: parsed.data.gameName,
         gameId,
+        igdbId,
         platform: parsed.data.platform,
         platinumDate: parsed.data.platinumDate,
         isSpoiler: parsed.data.isSpoiler,
@@ -590,6 +607,7 @@ export interface EditPlatinumInput {
   title: string;
   gameName: string;
   gameId?: number | null;
+  igdbId?: number | null;
   platform: string;
   platinumDate: string;
   isSpoiler: boolean;
@@ -647,18 +665,29 @@ export async function editPlatinum(id: string, input: EditPlatinumInput) {
     select: { username: true },
   });
 
-  // Keep the RAWG link only while the title still matches. The edit dialog
-  // sends an explicit gameId (null when the hunter typed instead of picking),
-  // but other callers may omit it and rely on this fallback.
+  // Keep a linked game only while the title still matches. The edit dialog
+  // sends explicit gameId/igdbId (both null when the hunter typed instead of
+  // picking, IGDB winning if both arrive), but other callers may omit them
+  // and rely on this fallback.
+  const requestedIgdbId =
+    input.igdbId === undefined ? undefined : parseGameId(input.igdbId);
   const requestedGameId =
     input.gameId === undefined ? undefined : parseGameId(input.gameId);
   const nameChanged = parsed.data.gameName !== platinum.gameName;
-  const nextGameId =
-    requestedGameId !== undefined
-      ? requestedGameId
-      : nameChanged
-        ? null
-        : undefined;
+  let nextIgdbId: number | null | undefined;
+  let nextGameId: number | null | undefined;
+  if (requestedIgdbId !== undefined || requestedGameId !== undefined) {
+    nextIgdbId = requestedIgdbId ?? null;
+    nextGameId = nextIgdbId !== null ? null : (requestedGameId ?? null);
+  } else if (nameChanged) {
+    nextIgdbId = null;
+    nextGameId = null;
+  }
+
+  if (nextIgdbId) {
+    // Best-effort cache of slug/cover so the game page resolves immediately.
+    await getIgdbGameById(nextIgdbId);
+  }
 
   await prisma.platinum.update({
     where: { id },
@@ -666,6 +695,7 @@ export async function editPlatinum(id: string, input: EditPlatinumInput) {
       title: parsed.data.title,
       gameName: parsed.data.gameName,
       ...(nextGameId !== undefined ? { gameId: nextGameId } : {}),
+      ...(nextIgdbId !== undefined ? { igdbId: nextIgdbId } : {}),
       platform: parsed.data.platform,
       platinumDate: parsed.data.platinumDate,
       isSpoiler: parsed.data.isSpoiler,
@@ -676,6 +706,7 @@ export async function editPlatinum(id: string, input: EditPlatinumInput) {
   });
 
   revalidateVotePaths(id, user?.username);
+  revalidateGameIndex();
 
   return { success: true as const };
 }
