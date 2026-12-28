@@ -36,6 +36,7 @@ const igdbItem = {
   slug: 'hades-ii',
   released: null,
   backgroundImage: null,
+  platforms: [],
 };
 
 describe('game search aggregator', () => {

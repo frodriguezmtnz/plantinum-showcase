@@ -81,6 +81,7 @@ describe('igdb search', () => {
         released: '2020-09-21',
         backgroundImage:
           'https://images.igdb.com/igdb/image/upload/t_cover_big/co1abc.jpg',
+        platforms: [],
       },
     ]);
 
@@ -93,10 +94,39 @@ describe('igdb search', () => {
       },
     });
     expect(String(gamesInit?.body)).toContain('search "Hades"');
+    expect(String(gamesInit?.body)).toContain('where version_parent = null;');
 
     // Token and query are cached: no further network calls.
     await searchIgdbGamesWithStatus('hades');
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('filters version entries and retries without the filter when nothing comes back', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(TOKEN)
+      .mockResolvedValueOnce(jsonResponse([]))
+      .mockResolvedValueOnce(
+        jsonResponse([
+          {
+            id: 1020,
+            name: 'Grand Theft Auto V',
+            slug: 'grand-theft-auto-v',
+            cover: { image_id: 'co1abc' },
+          },
+        ]),
+      );
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    const result = await searchIgdbGamesWithStatus('Grand Theft Auto V');
+    expect(result.ok).toBe(true);
+    expect(result.results.map((game) => game.id)).toEqual([1020]);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    const [, filteredInit] = fetchMock.mock.calls[1] ?? [];
+    const [, unfilteredInit] = fetchMock.mock.calls[2] ?? [];
+    expect(String(filteredInit?.body)).toContain('where version_parent = null;');
+    expect(String(unfilteredInit?.body)).not.toContain('version_parent');
   });
 
   it('signals failures and opens the breaker after two consecutive errors', async () => {

@@ -31,6 +31,12 @@ describe.skipIf(!url)('game-pages.ts — Postgres integration', () => {
   const igdbSlug = `it-igdb-game-${stamp}`;
   const igdbName = `IGDB Game IT ${stamp}`;
 
+  // A legacy RAWG id whose only published plates are already migrated to IGDB.
+  const migratedRawgId = gameId - 4;
+  const igdbGame2Id = igdbGameId - 1;
+  const igdbSlug2 = `it-igdb-migrated-${stamp}`;
+  const igdbName2 = `Migrated Game IT ${stamp}`;
+
   const name = `Game Page IT ${stamp}`;
   const lowerName = name.toLowerCase();
   const upperName = name.toUpperCase();
@@ -47,6 +53,7 @@ describe.skipIf(!url)('game-pages.ts — Postgres integration', () => {
     igdbA: `it-game-${stamp}-plate-igdb-a`, // alice, IGDB linked
     igdbBoth: `it-game-${stamp}-plate-igdb-both`, // bob, both ids: IGDB wins
     igdbUnlinked: `it-game-${stamp}-plate-igdb-unlinked`, // carol, joins by exact name
+    migrated: `it-game-${stamp}-plate-migrated`, // only plate of migratedRawgId, moved to IGDB
   };
   const allPlateIds = Object.values(p);
   const period = getCurrentPeriod();
@@ -216,18 +223,38 @@ describe.skipIf(!url)('game-pages.ts — Postgres integration', () => {
           platinumDate: '2026-10-10',
           createdAt: '2026-10-10T00:00:00.000Z',
         }),
+        // Keeps its legacy RAWG id alongside the IGDB link (backfill shape).
+        platinum({
+          id: p.migrated,
+          userId: u.bob,
+          gameId: migratedRawgId,
+          igdbId: igdbGame2Id,
+          gameName: igdbName2,
+          platform: 'PS5',
+          votes: 4,
+          platinumDate: '2026-11-10',
+          createdAt: '2026-11-10T00:00:00.000Z',
+        }),
       ],
     });
 
-    await prisma.igdbGame.create({
-      data: {
-        id: igdbGameId,
-        slug: igdbSlug,
-        name: igdbName,
-        coverImageId: 'co1abc',
-        backdropImageId: 'ar1abc',
-        firstReleaseDate: new Date('2020-09-21T00:00:00.000Z'),
-      },
+    await prisma.igdbGame.createMany({
+      data: [
+        {
+          id: igdbGameId,
+          slug: igdbSlug,
+          name: igdbName,
+          coverImageId: 'co1abc',
+          backdropImageId: 'ar1abc',
+          firstReleaseDate: new Date('2020-09-21T00:00:00.000Z'),
+        },
+        {
+          id: igdbGame2Id,
+          slug: igdbSlug2,
+          name: igdbName2,
+          coverImageId: 'co2xyz',
+        },
+      ],
     });
 
     await prisma.vote.create({
@@ -240,7 +267,9 @@ describe.skipIf(!url)('game-pages.ts — Postgres integration', () => {
       where: { platinumId: { in: allPlateIds } },
     });
     await prisma.platinum.deleteMany({ where: { id: { in: allPlateIds } } });
-    await prisma.igdbGame.deleteMany({ where: { id: igdbGameId } });
+    await prisma.igdbGame.deleteMany({
+      where: { id: { in: [igdbGameId, igdbGame2Id] } },
+    });
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     await prisma.$disconnect();
   });
@@ -370,6 +399,36 @@ describe.skipIf(!url)('game-pages.ts — Postgres integration', () => {
     expect(
       await gamePages.getGamePage({ source: 'igdb', slug: 'missing-slug' }),
     ).toBeNull();
+  });
+
+  it('redirects a legacy RAWG id to the IGDB slug once every published plate is migrated', async () => {
+    const resolved = await gamePages.resolveGameSegment(String(migratedRawgId));
+    expect(resolved.kind).toBe('igdb');
+    if (resolved.kind !== 'igdb') return;
+    expect(resolved.canonical).toBe(false);
+    expect(resolved.ref).toEqual({ source: 'igdb', slug: igdbSlug2 });
+    expect(resolved.game.slug).toBe(igdbSlug2);
+
+    const canonical = await gamePages.resolveGameSegment(igdbSlug2);
+    expect(canonical.kind).toBe('igdb');
+    if (canonical.kind !== 'igdb') return;
+    expect(canonical.canonical).toBe(true);
+  });
+
+  it('keeps RAWG pages while rawg-only plates remain and 404s unknown segments', async () => {
+    expect(await gamePages.resolveGameSegment(String(gameId))).toEqual({
+      kind: 'rawg',
+      ref: { source: 'rawg', gameId },
+    });
+    expect(
+      await gamePages.resolveGameSegment(String(unknownGameId)),
+    ).toEqual({
+      kind: 'rawg',
+      ref: { source: 'rawg', gameId: unknownGameId },
+    });
+    expect(await gamePages.resolveGameSegment('not a slug')).toEqual({
+      kind: 'missing',
+    });
   });
 
   it('lists other public games for the sidebar without the current one', async () => {
