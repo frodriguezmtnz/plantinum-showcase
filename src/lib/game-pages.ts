@@ -19,6 +19,7 @@ import {
 import {
   getCachedIgdbGameBySlug,
   getCachedIgdbGamesByIds,
+  getIgdbGameById,
   resolveIgdbSlug,
   type IgdbGameView,
 } from '@/lib/igdb-games';
@@ -614,7 +615,40 @@ export type GameSegmentResolution =
   | { kind: 'missing' };
 
 /**
- * Resolve the `/games/[game]` segment: numeric ids stay RAWG pages; slugs are
+ * A legacy numeric RAWG page whose published plates were all migrated to one
+ * IGDB game redirects to that game's slug page. Returns null while any
+ * published plate still belongs to the RAWG page (mixed state keeps both) or
+ * when the legacy id is not mapped to a single cached IGDB game.
+ */
+async function resolveRawgGameRedirect(
+  gameId: number,
+): Promise<IgdbGameView | null> {
+  try {
+    const rawgOnly = await prisma.platinum.count({
+      where: { ...PUBLISHED_ONLY, gameId, igdbId: null },
+    });
+    if (rawgOnly > 0) return null;
+
+    const migrated = await prisma.platinum.findMany({
+      where: { ...PUBLISHED_ONLY, gameId, igdbId: { not: null } },
+      select: { igdbId: true },
+      distinct: ['igdbId'],
+    });
+    if (migrated.length !== 1) return null;
+    const igdbId = migrated[0]?.igdbId;
+    if (igdbId == null) return null;
+
+    const cached = await getCachedIgdbGamesByIds([igdbId]);
+    return cached.get(igdbId) ?? (await getIgdbGameById(igdbId));
+  } catch (error) {
+    console.warn('[games] legacy redirect lookup failed', error);
+    return null;
+  }
+}
+
+/**
+ * Resolve the `/games/[game]` segment: numeric ids stay RAWG pages unless all
+ * their plates were migrated to IGDB (then 301 to the IGDB slug); slugs are
  * resolved against the IGDB cache (refreshing, aliasing or asking IGDB once
  * for a never-seen game).
  */
@@ -623,7 +657,18 @@ export async function resolveGameSegment(
 ): Promise<GameSegmentResolution> {
   const parsed = parseGameSegment(raw);
   if (!parsed) return { kind: 'missing' };
-  if (parsed.source === 'rawg') return { kind: 'rawg', ref: parsed };
+  if (parsed.source === 'rawg') {
+    const migrated = await resolveRawgGameRedirect(parsed.gameId);
+    if (migrated) {
+      return {
+        kind: 'igdb',
+        ref: { source: 'igdb', slug: migrated.slug },
+        game: migrated,
+        canonical: false,
+      };
+    }
+    return { kind: 'rawg', ref: parsed };
+  }
 
   const resolved = await resolveIgdbSlug(parsed.slug);
   if (resolved.status === 'missing') return { kind: 'missing' };

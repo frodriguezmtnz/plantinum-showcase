@@ -32,6 +32,8 @@ export interface IgdbSearchItem {
   slug: string;
   released: string | null;
   backgroundImage: string | null;
+  /** IGDB platform names (e.g. "PlayStation 5") for conservative matching. */
+  platforms: string[];
 }
 
 export interface IgdbSearchResult {
@@ -216,6 +218,7 @@ function toItem(row: unknown): IgdbSearchItem | null {
     slug?: unknown;
     first_release_date?: unknown;
     cover?: { image_id?: unknown };
+    platforms?: unknown;
   };
   if (typeof r.id !== 'number' || !Number.isInteger(r.id) || r.id <= 0) {
     return null;
@@ -229,26 +232,25 @@ function toItem(row: unknown): IgdbSearchItem | null {
       : null;
   const imageId =
     r.cover && typeof r.cover.image_id === 'string' ? r.cover.image_id : '';
+  const platformNames = Array.isArray(r.platforms)
+    ? r.platforms
+        .map((platform) =>
+          platform &&
+          typeof platform === 'object' &&
+          typeof (platform as { name?: unknown }).name === 'string'
+            ? ((platform as { name: string }).name)
+            : '',
+        )
+        .filter((name) => name.length > 0)
+    : [];
   return {
     id: r.id,
     name: r.name.trim(),
     slug: typeof r.slug === 'string' ? r.slug : '',
     released,
     backgroundImage: igdbImageUrl(imageId, 't_cover_big'),
+    platforms: platformNames,
   };
-}
-
-function finish(payload: unknown, cacheKey: string, now: number): IgdbSearchResult {
-  const rows = Array.isArray(payload) ? payload : [];
-  const results = rows
-    .map(toItem)
-    .filter((game): game is IgdbSearchItem => game !== null);
-
-  recordSuccess();
-  pruneCache(now);
-  const ttl = results.length > 0 ? CACHE_TTL_MS : EMPTY_CACHE_TTL_MS;
-  cache.set(cacheKey, { expiresAt: now + ttl, results });
-  return { results, ok: true };
 }
 
 /**
@@ -279,9 +281,11 @@ export async function searchIgdbGamesWithStatus(
     return { results: [], ok: false };
   }
 
-  const body = `search "${sanitize(trimmed)}"; fields id,name,slug,first_release_date,cover.image_id; limit 8;`;
+  const safeQuery = sanitize(trimmed);
+  const searchBody = (where: string) =>
+    `search "${safeQuery}"; fields id,name,slug,first_release_date,cover.image_id,platforms.name;${where} limit 8;`;
 
-  try {
+  const runSearch = async (body: string): Promise<Response | null> => {
     let response = await requestGames(tokenValue, creds.clientId, body);
     if (response.status === 401) {
       // Token expired early: drop it and retry once with a fresh one.
@@ -289,16 +293,52 @@ export async function searchIgdbGamesWithStatus(
       const retryToken = await getToken(creds, Date.now());
       if (!retryToken) {
         recordFailure(Date.now());
-        return { results: [], ok: false };
+        return null;
       }
       response = await requestGames(retryToken, creds.clientId, body);
     }
+    return response;
+  };
+
+  const rowsFrom = (payload: unknown): IgdbSearchItem[] => {
+    const rows = Array.isArray(payload) ? payload : [];
+    return rows
+      .map(toItem)
+      .filter((game): game is IgdbSearchItem => game !== null);
+  };
+
+  try {
+    // Base games only: avoids duplicate edition/version entries (e.g. GTA V
+    // 2013 vs its 2015 version) crowding out the canonical result.
+    const response = await runSearch(searchBody(' where version_parent = null;'));
+    if (!response) return { results: [], ok: false };
     if (!response.ok) {
       console.warn(`[igdb] search failed with ${response.status}`);
       recordFailure(Date.now());
       return { results: [], ok: false };
     }
-    return finish(await response.json(), cacheKey, now);
+    let results = rowsFrom(await response.json());
+
+    // Safety net: a game whose only IGDB rows are versions still shows up.
+    if (results.length === 0) {
+      try {
+        const fallback = await runSearch(searchBody(''));
+        if (fallback && fallback.ok) {
+          results = rowsFrom(await fallback.json());
+        }
+      } catch (error) {
+        const name = errorName(error);
+        if (name !== 'AbortError' && name !== 'TimeoutError') {
+          console.warn('[igdb] unfiltered search retry failed', name);
+        }
+      }
+    }
+
+    recordSuccess();
+    pruneCache(now);
+    const ttl = results.length > 0 ? CACHE_TTL_MS : EMPTY_CACHE_TTL_MS;
+    cache.set(cacheKey, { expiresAt: now + ttl, results });
+    return { results, ok: true };
   } catch (error) {
     const name = errorName(error);
     if (name !== 'AbortError' && name !== 'TimeoutError') {
