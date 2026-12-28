@@ -171,6 +171,8 @@ export const GameNameField = forwardRef<HTMLInputElement, GameNameFieldProps>(
     activeIndex >= 0 && results[activeIndex]
       ? `${listId}-${results[activeIndex]!.id}`
       : undefined;
+  const hasRawgResults = results.some((game) => game.provider === 'rawg');
+  const hasIgdbResults = results.some((game) => game.provider === 'igdb');
 
   return (
     <div ref={containerRef} className="relative">
@@ -231,47 +233,75 @@ export const GameNameField = forwardRef<HTMLInputElement, GameNameFieldProps>(
       ) : null}
 
       {showSuggestions && (results.length > 0 || noMatches) && (
-        <ul
-          id={listId}
-          role="listbox"
-          aria-label="Game search results"
-          className="absolute z-50 mt-1 max-h-72 w-full overflow-auto rounded-lg border border-border bg-popover p-1 shadow-lg"
-        >
-          {results.map((game, index) => (
-            <li
-              key={game.id}
-              id={`${listId}-${game.id}`}
-              role="option"
-              aria-selected={index === activeIndex}
-            >
-              <button
-                type="button"
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => selectGame(game)}
-                onMouseEnter={() => setActiveIndex(index)}
-                className={cn(
-                  'w-full rounded-md px-3 py-2 text-left transition-colors',
-                  index === activeIndex
-                    ? 'bg-primary/10 text-foreground'
-                    : 'hover:bg-muted/60',
-                )}
+        <div className="absolute z-50 mt-1 w-full overflow-hidden rounded-lg border border-border bg-popover shadow-lg">
+          <ul
+            id={listId}
+            role="listbox"
+            aria-label="Game search results"
+            className="max-h-72 overflow-auto p-1"
+          >
+            {results.map((game, index) => (
+              <li
+                key={game.id}
+                id={`${listId}-${game.id}`}
+                role="option"
+                aria-selected={index === activeIndex}
               >
-                <span className="block truncate text-sm font-medium">
-                  {game.name}
-                </span>
-                <span className="block text-xs text-muted-foreground">
-                  {game.released ? game.released.slice(0, 4) : 'Year unknown'}
-                  {game.provider === 'igdb' ? ' · IGDB' : ''}
-                </span>
-              </button>
-            </li>
-          ))}
-          {noMatches && (
-            <li className="px-3 py-2 text-xs text-muted-foreground">
-              No matches in RAWG. You can still use this title manually.
-            </li>
-          )}
-        </ul>
+                <button
+                  type="button"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => selectGame(game)}
+                  onMouseEnter={() => setActiveIndex(index)}
+                  className={cn(
+                    'w-full rounded-md px-3 py-2 text-left transition-colors',
+                    index === activeIndex
+                      ? 'bg-primary/10 text-foreground'
+                      : 'hover:bg-muted/60',
+                  )}
+                >
+                  <span className="block truncate text-sm font-medium">
+                    {game.name}
+                  </span>
+                  <span className="block text-xs text-muted-foreground">
+                    {game.released ? game.released.slice(0, 4) : 'Year unknown'}
+                    {game.provider === 'igdb' ? ' · IGDB' : ''}
+                  </span>
+                </button>
+              </li>
+            ))}
+            {noMatches && (
+              <li className="px-3 py-2 text-xs text-muted-foreground">
+                No matches found. You can still use this title manually.
+              </li>
+            )}
+          </ul>
+          {results.length > 0 && (hasRawgResults || hasIgdbResults) ? (
+            <p className="border-t border-border/60 px-3 py-1.5 text-[11px] text-muted-foreground">
+              Game data provided by{' '}
+              {hasRawgResults ? (
+                <a
+                  href="https://rawg.io/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline underline-offset-2 hover:text-foreground"
+                >
+                  RAWG
+                </a>
+              ) : null}
+              {hasRawgResults && hasIgdbResults ? ' and ' : null}
+              {hasIgdbResults ? (
+                <a
+                  href="https://www.igdb.com/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline underline-offset-2 hover:text-foreground"
+                >
+                  IGDB
+                </a>
+              ) : null}
+            </p>
+          ) : null}
+        </div>
       )}
     </div>
   );
