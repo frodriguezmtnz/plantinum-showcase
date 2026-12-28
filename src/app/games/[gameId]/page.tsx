@@ -118,22 +118,13 @@ export default async function GamePage({ params }: Props) {
     <div className="container py-8 md:py-12">
       <JsonLd data={jsonLd} />
 
-      <nav
-        aria-label="Breadcrumb"
-        className="mb-6 flex items-center gap-2 text-sm font-semibold text-muted-foreground"
+      <Link
+        href="/games"
+        className="mb-6 inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground"
       >
-        <Link
-          href="/games"
-          className="inline-flex items-center gap-1.5 transition-colors hover:text-foreground"
-        >
-          <ArrowLeft className="h-4 w-4" aria-hidden />
-          All games
-        </Link>
-        <span aria-hidden>/</span>
-        <span className="truncate text-foreground" aria-current="page">
-          {game.name}
-        </span>
-      </nav>
+        <ArrowLeft className="h-4 w-4" aria-hidden />
+        Back to games
+      </Link>
 
       <header className="panel-solid rounded-2xl p-6 md:p-10">
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-center">
@@ -243,7 +234,7 @@ export default async function GamePage({ params }: Props) {
             {game.hunterCount.toLocaleString('en-US')}
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
-            Hunters with a plate here
+            Trophy hunters with a plate here
           </p>
         </div>
         <div className="panel-solid rounded-2xl p-5">
@@ -338,7 +329,7 @@ export default async function GamePage({ params }: Props) {
                 Latest platinums
               </h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Fresh screenshots from hunters who platinumed {game.name}.
+                Fresh screenshots from trophy hunters who platinumed {game.name}.
               </p>
             </div>
             <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
@@ -381,9 +372,9 @@ export default async function GamePage({ params }: Props) {
 
         <aside className="min-w-0 lg:order-2">
           <div className="space-y-6 lg:sticky lg:top-24">
-            <div className="panel-solid rounded-2xl p-6">
+            <div className="panel-solid rounded-2xl p-6 transition-shadow duration-300 hover:shadow-glow focus-within:shadow-glow">
               <h2 className="font-headline text-xl font-bold tracking-tight">
-                Top hunters for this game
+                Top trophy hunters for this game
               </h2>
               <p className="mt-1 text-sm text-muted-foreground">
                 Ranked by votes earned on their platinums here.
