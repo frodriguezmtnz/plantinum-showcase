@@ -7,13 +7,42 @@ import type { GameIndexEntry } from '@/lib/game-index';
 export function GameCard({ game }: { game: GameIndexEntry }) {
   return (
     <Link
-      href={gamePath(game.gameId)}
+      href={gamePath(game.ref)}
       className="group block h-full rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
       aria-label={`View ${game.name} platinums`}
     >
       <article className="panel-solid flex h-full flex-col overflow-hidden rounded-2xl transition-shadow duration-300 group-hover:shadow-glow">
         <div className="relative aspect-video w-full overflow-hidden bg-secondary/60">
-          {game.cover ? (
+          {game.igdbCoverUrl ? (
+            <>
+              {game.igdbBackdropUrl ? (
+                <Image
+                  src={game.igdbBackdropUrl}
+                  alt=""
+                  aria-hidden
+                  fill
+                  unoptimized
+                  sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                  className="pointer-events-none object-cover opacity-45 blur-[2px] transition-transform duration-300 group-hover:scale-105"
+                />
+              ) : (
+                <div
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-br from-primary/20 via-secondary/70 to-background/80"
+                  aria-hidden
+                />
+              )}
+              <div className="absolute inset-0 flex items-center justify-center p-3">
+                <Image
+                  src={game.igdbCoverUrl}
+                  alt={`Cover art for ${game.name}`}
+                  width={264}
+                  height={374}
+                  unoptimized
+                  className="h-full w-auto rounded-md object-contain shadow-lg ring-1 ring-border/50 transition-transform duration-300 group-hover:scale-[1.03]"
+                />
+              </div>
+            </>
+          ) : game.cover ? (
             <Image
               src={game.cover.imageUrl}
               alt={`Platinum screenshot for ${game.name}`}

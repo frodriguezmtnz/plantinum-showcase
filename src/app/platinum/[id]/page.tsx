@@ -21,6 +21,7 @@ import { cn } from '@/lib/utils';
 import { SocialShare } from './SocialShare';
 import { RelatedPlatinums } from '@/components/shared/related-platinums';
 import { gamePath } from '@/lib/game-pages';
+import { getCachedIgdbGamesByIds } from '@/lib/igdb-games';
 
 type Props = {
   params: Promise<{ id: string }>;
@@ -97,6 +98,20 @@ export default async function PlatinumDetailPage({ params }: { params: Promise<{
   }
 
   const user: User | undefined = await getUserById(platinum.userId);
+
+  // Linked game page: IGDB slug when the plate is linked to IGDB, RAWG id as
+  // the legacy fallback. DB-only lookup: the metadata was cached on save.
+  const igdbGames = platinum.igdbId
+    ? await getCachedIgdbGamesByIds([platinum.igdbId])
+    : new Map();
+  const igdbMeta = platinum.igdbId
+    ? (igdbGames.get(platinum.igdbId) ?? null)
+    : null;
+  const gameHref = igdbMeta
+    ? gamePath({ source: 'igdb', slug: igdbMeta.slug })
+    : platinum.gameId
+      ? gamePath({ source: 'rawg', gameId: platinum.gameId })
+      : null;
 
   const canDelete = currentUserId === platinum.userId;
   const canReport = currentUserId !== platinum.userId;
@@ -206,9 +221,9 @@ export default async function PlatinumDetailPage({ params }: { params: Promise<{
                 </div>
                 {platinum.title && platinum.title !== platinum.gameName && (
                   <p className="-mt-3 mb-4 text-sm text-muted-foreground break-words">
-                    {platinum.gameId ? (
+                    {gameHref ? (
                       <Link
-                        href={gamePath(platinum.gameId)}
+                        href={gameHref}
                         className="transition-colors hover:text-primary hover:underline"
                       >
                         {platinum.gameName}
@@ -284,7 +299,9 @@ export default async function PlatinumDetailPage({ params }: { params: Promise<{
       <RelatedPlatinums
         platinumId={platinum.id}
         gameId={platinum.gameId ?? null}
+        igdbId={platinum.igdbId ?? null}
         gameName={platinum.gameName}
+        gameHref={gameHref}
       />
     </div>
   );

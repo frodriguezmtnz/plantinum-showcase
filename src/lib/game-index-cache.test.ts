@@ -38,7 +38,7 @@ describe('game-index-cache', () => {
 
     expect(mocks.unstableCache).toHaveBeenCalledWith(
       expect.any(Function),
-      ['game-index-entries-v1'],
+      ['game-index-entries-v2'],
       { tags: ['game-index'], revalidate: GAME_INDEX_CACHE_SECONDS },
     );
     expect(entries[0]!.latestAt).toBeInstanceOf(Date);

@@ -1,14 +1,21 @@
 /**
  * Game index aggregations (`/games`).
  *
- * Everything here comes from our own published platinums: no external API,
- * no third-party artwork or copy. A game exists in the index when at least one
- * published plate carries its RAWG `gameId`; unlinked plates join by exact
- * case-insensitive name, mirroring the game page rules in `game-pages.ts`.
+ * Plate stats and covers come from our own published platinums; IGDB only
+ * adds the cached poster/backdrop and public slug for games linked to it. A
+ * game exists in the index when at least one published plate carries a linked
+ * id (IGDB wins over RAWG when both are present); completely unlinked plates
+ * join by exact case-insensitive name, mirroring `game-pages.ts`.
  */
 
 import { prisma } from '@/lib/prisma';
-import { sortPlatformCounts, type PlatformCount } from '@/lib/game-pages';
+import {
+  sortPlatformCounts,
+  type GameRef,
+  type PlatformCount,
+} from '@/lib/game-pages';
+import { linkedGameKey } from '@/lib/game-ref';
+import { igdbBackdropUrl, igdbCoverUrl } from '@/lib/igdb';
 import { normalizeGameName } from '@/lib/rawg-match';
 import type { JsonLdData } from '@/lib/json-ld';
 
@@ -64,6 +71,7 @@ export function parseGameIndexParams(params: {
 export interface GameIndexPlateRow {
   id: string;
   gameId: number | null;
+  igdbId?: number | null;
   gameName: string;
   platform: string;
   votes: number;
@@ -84,9 +92,25 @@ export interface GameIndexCover {
   height: number;
 }
 
-export interface GameIndexEntry {
-  gameId: number;
+/** Cached IGDB metadata the index needs for one game. */
+export interface GameIndexIgdbMeta {
+  id: number;
+  slug: string;
   name: string;
+  coverUrl: string | null;
+  backdropUrl: string | null;
+}
+
+export interface GameIndexEntry {
+  /** Canonical page reference (IGDB slug or legacy RAWG numeric id). */
+  ref: GameRef;
+  /** RAWG id for legacy entries; null when linked to IGDB. */
+  gameId: number | null;
+  igdbId: number | null;
+  name: string;
+  /** IGDB poster/backdrop for linked games; null for RAWG-only entries. */
+  igdbCoverUrl: string | null;
+  igdbBackdropUrl: string | null;
   plateCount: number;
   hunterCount: number;
   totalVotes: number;
@@ -226,28 +250,53 @@ function pickCanonicalName(names: Map<string, NameStat>): string | null {
 }
 
 function finalizeIndex(
-  games: Map<number, IndexAccumulator>,
+  games: Map<string, IndexAccumulator>,
   unlinkedByKey: Map<string, IndexAccumulator>,
+  igdbGames: Map<number, GameIndexIgdbMeta> = new Map(),
 ): GameIndexEntry[] {
   const entries: GameIndexEntry[] = [];
 
-  for (const [gameId, linkedAcc] of games) {
-    const name = pickCanonicalName(linkedAcc.names);
-    if (!name) continue;
+  for (const [key, linkedAcc] of games) {
+    const isIgdb = key.startsWith('igdb:');
+    const numericId = Number(key.slice(key.indexOf(':') + 1));
+    if (!Number.isInteger(numericId) || numericId <= 0) continue;
+
+    const plateName = pickCanonicalName(linkedAcc.names);
+    if (!plateName) continue;
+
+    const meta = isIgdb ? igdbGames.get(numericId) : undefined;
+    // An IGDB group without cached metadata has no slug: no page to link to.
+    if (isIgdb && !meta) continue;
+
+    const name = meta ? meta.name : plateName;
 
     const acc = cloneAccumulator(linkedAcc);
-    const unlinkedMatch = unlinkedByKey.get(name.trim().toLowerCase());
-    if (unlinkedMatch) mergeInto(acc, unlinkedMatch);
+    const fallbackKeys = new Set<string>([
+      plateName.trim().toLowerCase(),
+      ...(meta ? [meta.name.trim().toLowerCase()] : []),
+    ]);
+    for (const fallbackKey of fallbackKeys) {
+      const unlinkedMatch = unlinkedByKey.get(fallbackKey);
+      if (unlinkedMatch) mergeInto(acc, unlinkedMatch);
+    }
 
     const terms = new Set<string>();
     for (const rawName of acc.names.keys()) {
       const term = normalizeGameName(rawName);
       if (term) terms.add(term);
     }
+    const displayTerm = normalizeGameName(name);
+    if (displayTerm) terms.add(displayTerm);
 
     entries.push({
-      gameId,
+      ref: isIgdb
+        ? { source: 'igdb', slug: meta!.slug }
+        : { source: 'rawg', gameId: numericId },
+      gameId: isIgdb ? null : numericId,
+      igdbId: isIgdb ? numericId : null,
       name,
+      igdbCoverUrl: meta?.coverUrl ?? null,
+      igdbBackdropUrl: meta?.backdropUrl ?? null,
       plateCount: acc.plateCount,
       hunterCount: acc.userIds.size,
       totalVotes: acc.totalVotes,
@@ -269,22 +318,27 @@ function finalizeIndex(
 }
 
 /**
- * Group published plates into one entry per linked game id. Pure and
- * deterministic so the aggregation can be unit-tested without Postgres.
+ * Group published plates into one entry per linked game (IGDB id winning
+ * over RAWG id). Pure and deterministic so the aggregation can be
+ * unit-tested without Postgres.
  */
-export function buildGameIndex(rows: GameIndexPlateRow[]): GameIndexEntry[] {
-  const games = new Map<number, IndexAccumulator>();
+export function buildGameIndex(
+  rows: GameIndexPlateRow[],
+  igdbGames: Map<number, GameIndexIgdbMeta> = new Map(),
+): GameIndexEntry[] {
+  const games = new Map<string, IndexAccumulator>();
   const unlinked = new Map<string, IndexAccumulator>();
 
   for (const row of rows) {
     let acc: IndexAccumulator;
-    if (row.gameId === null) {
-      const key = row.gameName.trim().toLowerCase();
-      acc = unlinked.get(key) ?? emptyAccumulator();
-      unlinked.set(key, acc);
+    const key = linkedGameKey(row);
+    if (key === null) {
+      const nameKey = row.gameName.trim().toLowerCase();
+      acc = unlinked.get(nameKey) ?? emptyAccumulator();
+      unlinked.set(nameKey, acc);
     } else {
-      acc = games.get(row.gameId) ?? emptyAccumulator();
-      games.set(row.gameId, acc);
+      acc = games.get(key) ?? emptyAccumulator();
+      games.set(key, acc);
     }
 
     const createdAt = toTime(row.createdAt);
@@ -309,7 +363,7 @@ export function buildGameIndex(rows: GameIndexPlateRow[]): GameIndexEntry[] {
     }
   }
 
-  return finalizeIndex(games, unlinked);
+  return finalizeIndex(games, unlinked, igdbGames);
 }
 
 function compareBySort(sort: GameIndexSort) {
@@ -408,33 +462,36 @@ export function queryGameIndex(
   };
 }
 
+// Linked groups are keyed by canonical identity: `igdb:<id>` when igdbId is
+// set (IGDB wins), otherwise `rawg:<id>`. The SQL builds the same key.
+
 interface LinkedStatsRow {
-  gameId: number;
+  key: string;
   plateCount: number;
   totalVotes: number;
   latestAt: Date | string;
 }
 
 interface LinkedPlatformRow {
-  gameId: number;
+  key: string;
   platform: string;
   count: number;
 }
 
 interface LinkedUserRow {
-  gameId: number;
+  key: string;
   userId: string;
 }
 
 interface LinkedNameRow {
-  gameId: number;
+  key: string;
   gameName: string;
   count: number;
   latestAt: Date | string;
 }
 
 interface LinkedCoverRow {
-  gameId: number;
+  key: string;
   id: string;
   imageUrl: string;
   width: number;
@@ -490,42 +547,63 @@ export async function computeGameIndexEntries(): Promise<GameIndexEntry[]> {
     unlinkedCovers,
   ] = await Promise.all([
     prisma.$queryRaw<LinkedStatsRow[]>`
-      SELECT "gameId",
+      SELECT CASE WHEN "igdbId" IS NOT NULL
+                  THEN 'igdb:' || "igdbId"::text
+                  ELSE 'rawg:' || "gameId"::text END AS "key",
              COUNT(*)::int AS "plateCount",
              COALESCE(SUM("votes"), 0)::int AS "totalVotes",
              MAX("createdAt") AS "latestAt"
       FROM "Platinum"
-      WHERE "moderationStatus" = 'PUBLISHED' AND "gameId" IS NOT NULL
-      GROUP BY "gameId"
+      WHERE "moderationStatus" = 'PUBLISHED'
+        AND ("igdbId" IS NOT NULL OR "gameId" IS NOT NULL)
+      GROUP BY 1
     `,
     prisma.$queryRaw<LinkedPlatformRow[]>`
-      SELECT "gameId", "platform", COUNT(*)::int AS "count"
+      SELECT CASE WHEN "igdbId" IS NOT NULL
+                  THEN 'igdb:' || "igdbId"::text
+                  ELSE 'rawg:' || "gameId"::text END AS "key",
+             "platform", COUNT(*)::int AS "count"
       FROM "Platinum"
-      WHERE "moderationStatus" = 'PUBLISHED' AND "gameId" IS NOT NULL
-      GROUP BY "gameId", "platform"
+      WHERE "moderationStatus" = 'PUBLISHED'
+        AND ("igdbId" IS NOT NULL OR "gameId" IS NOT NULL)
+      GROUP BY 1, "platform"
     `,
     prisma.$queryRaw<LinkedUserRow[]>`
-      SELECT DISTINCT "gameId", "userId"
+      SELECT DISTINCT CASE WHEN "igdbId" IS NOT NULL
+                           THEN 'igdb:' || "igdbId"::text
+                           ELSE 'rawg:' || "gameId"::text END AS "key",
+                      "userId"
       FROM "Platinum"
-      WHERE "moderationStatus" = 'PUBLISHED' AND "gameId" IS NOT NULL
+      WHERE "moderationStatus" = 'PUBLISHED'
+        AND ("igdbId" IS NOT NULL OR "gameId" IS NOT NULL)
     `,
     prisma.$queryRaw<LinkedNameRow[]>`
-      SELECT "gameId", "gameName",
+      SELECT CASE WHEN "igdbId" IS NOT NULL
+                  THEN 'igdb:' || "igdbId"::text
+                  ELSE 'rawg:' || "gameId"::text END AS "key",
+             "gameName",
              COUNT(*)::int AS "count",
              MAX("createdAt") AS "latestAt"
       FROM "Platinum"
-      WHERE "moderationStatus" = 'PUBLISHED' AND "gameId" IS NOT NULL
-      GROUP BY "gameId", "gameName"
+      WHERE "moderationStatus" = 'PUBLISHED'
+        AND ("igdbId" IS NOT NULL OR "gameId" IS NOT NULL)
+      GROUP BY 1, "gameName"
     `,
     prisma.$queryRaw<LinkedCoverRow[]>`
-      SELECT DISTINCT ON ("gameId")
-             "gameId", "id", "imageUrl", "width", "height", "votes",
-             "platinumDate"
+      SELECT DISTINCT ON (
+               CASE WHEN "igdbId" IS NOT NULL
+                    THEN 'igdb:' || "igdbId"::text
+                    ELSE 'rawg:' || "gameId"::text END
+             )
+             CASE WHEN "igdbId" IS NOT NULL
+                  THEN 'igdb:' || "igdbId"::text
+                  ELSE 'rawg:' || "gameId"::text END AS "key",
+             "id", "imageUrl", "width", "height", "votes", "platinumDate"
       FROM "Platinum"
       WHERE "moderationStatus" = 'PUBLISHED'
-        AND "gameId" IS NOT NULL
+        AND ("igdbId" IS NOT NULL OR "gameId" IS NOT NULL)
         AND "isSpoiler" = false
-      ORDER BY "gameId", "votes" DESC, "platinumDate" DESC, "id" DESC
+      ORDER BY 1, "votes" DESC, "platinumDate" DESC, "id" DESC
     `,
     prisma.$queryRaw<UnlinkedStatsRow[]>`
       SELECT "gameName",
@@ -533,19 +611,22 @@ export async function computeGameIndexEntries(): Promise<GameIndexEntry[]> {
              COALESCE(SUM("votes"), 0)::int AS "totalVotes",
              MAX("createdAt") AS "latestAt"
       FROM "Platinum"
-      WHERE "moderationStatus" = 'PUBLISHED' AND "gameId" IS NULL
+      WHERE "moderationStatus" = 'PUBLISHED'
+        AND "gameId" IS NULL AND "igdbId" IS NULL
       GROUP BY "gameName"
     `,
     prisma.$queryRaw<UnlinkedPlatformRow[]>`
       SELECT "gameName", "platform", COUNT(*)::int AS "count"
       FROM "Platinum"
-      WHERE "moderationStatus" = 'PUBLISHED' AND "gameId" IS NULL
+      WHERE "moderationStatus" = 'PUBLISHED'
+        AND "gameId" IS NULL AND "igdbId" IS NULL
       GROUP BY "gameName", "platform"
     `,
     prisma.$queryRaw<UnlinkedUserRow[]>`
       SELECT DISTINCT "gameName", "userId"
       FROM "Platinum"
-      WHERE "moderationStatus" = 'PUBLISHED' AND "gameId" IS NULL
+      WHERE "moderationStatus" = 'PUBLISHED'
+        AND "gameId" IS NULL AND "igdbId" IS NULL
     `,
     prisma.$queryRaw<UnlinkedCoverRow[]>`
       SELECT DISTINCT ON ("gameName")
@@ -553,37 +634,37 @@ export async function computeGameIndexEntries(): Promise<GameIndexEntry[]> {
              "platinumDate"
       FROM "Platinum"
       WHERE "moderationStatus" = 'PUBLISHED'
-        AND "gameId" IS NULL
+        AND "gameId" IS NULL AND "igdbId" IS NULL
         AND "isSpoiler" = false
       ORDER BY "gameName", "votes" DESC, "platinumDate" DESC, "id" DESC
     `,
   ]);
 
-  const games = new Map<number, IndexAccumulator>();
-  const linkedAcc = (gameId: number): IndexAccumulator => {
-    let acc = games.get(gameId);
+  const games = new Map<string, IndexAccumulator>();
+  const linkedAcc = (key: string): IndexAccumulator => {
+    let acc = games.get(key);
     if (!acc) {
       acc = emptyAccumulator();
-      games.set(gameId, acc);
+      games.set(key, acc);
     }
     return acc;
   };
 
   for (const row of linkedStats) {
-    const acc = linkedAcc(Number(row.gameId));
+    const acc = linkedAcc(row.key);
     acc.plateCount = Number(row.plateCount);
     acc.totalVotes = Number(row.totalVotes);
     acc.latestTime = toTime(row.latestAt);
   }
   for (const row of linkedPlatforms) {
-    const acc = linkedAcc(Number(row.gameId));
+    const acc = linkedAcc(row.key);
     acc.platformCounts.set(row.platform, Number(row.count));
   }
   for (const row of linkedUsers) {
-    linkedAcc(Number(row.gameId)).userIds.add(row.userId);
+    linkedAcc(row.key).userIds.add(row.userId);
   }
   for (const row of linkedNames) {
-    const acc = linkedAcc(Number(row.gameId));
+    const acc = linkedAcc(row.key);
     const latestTime = toTime(row.latestAt);
     addNameStat(acc, row.gameName, Number(row.count), latestTime);
     // The game's newest activity includes every spelling, not only the
@@ -592,7 +673,7 @@ export async function computeGameIndexEntries(): Promise<GameIndexEntry[]> {
     acc.latestTime = Math.max(acc.latestTime, latestTime);
   }
   for (const row of linkedCovers) {
-    addCover(linkedAcc(Number(row.gameId)), {
+    addCover(linkedAcc(row.key), {
       id: row.id,
       imageUrl: row.imageUrl,
       width: row.width,
@@ -642,7 +723,34 @@ export async function computeGameIndexEntries(): Promise<GameIndexEntry[]> {
     });
   }
 
-  return finalizeIndex(games, unlinked);
+  const igdbIds = [...games.keys()]
+    .filter((key) => key.startsWith('igdb:'))
+    .map((key) => Number(key.slice('igdb:'.length)))
+    .filter((id) => Number.isInteger(id) && id > 0);
+  const igdbGames = new Map<number, GameIndexIgdbMeta>();
+  if (igdbIds.length > 0) {
+    const rows = await prisma.igdbGame.findMany({
+      where: { id: { in: igdbIds } },
+      select: {
+        id: true,
+        slug: true,
+        name: true,
+        coverImageId: true,
+        backdropImageId: true,
+      },
+    });
+    for (const row of rows) {
+      igdbGames.set(row.id, {
+        id: row.id,
+        slug: row.slug,
+        name: row.name,
+        coverUrl: igdbCoverUrl(row.coverImageId),
+        backdropUrl: igdbBackdropUrl(row.backdropImageId),
+      });
+    }
+  }
+
+  return finalizeIndex(games, unlinked, igdbGames);
 }
 
 /** Cached, aggregated entries for every public game. */
@@ -687,8 +795,8 @@ export function gamesIndexHref(options: {
 
 export function buildGameIndexJsonLd(options: {
   pageUrl: string;
-  entries: { gameId: number; name: string }[];
-  gameUrl: (gameId: number) => string;
+  entries: { ref: GameRef; name: string }[];
+  gameUrl: (ref: GameRef) => string;
 }): JsonLdData {
   return {
     '@context': 'https://schema.org',
@@ -700,7 +808,7 @@ export function buildGameIndexJsonLd(options: {
       itemListElement: options.entries.map((entry, index) => ({
         '@type': 'ListItem',
         position: index + 1,
-        url: options.gameUrl(entry.gameId),
+        url: options.gameUrl(entry.ref),
         name: entry.name,
       })),
     },

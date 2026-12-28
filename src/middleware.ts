@@ -30,7 +30,9 @@ export function middleware(request: NextRequest) {
     // Tailwind (and GSAP) inject inline styles; styles are not an XSS
     // execution vector the way scripts are, so 'unsafe-inline' stays.
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob:",
+    // IGDB cover art/backdrops are served straight from images.igdb.com
+    // (allowed by IGDB's terms; no local copy needed).
+    "img-src 'self' data: blob: https://images.igdb.com",
     "font-src 'self' data:",
     // Umami Cloud (cookieless analytics): the tracker is served from
     // cloud.umami.is but posts its beacon to gateway.umami.is.

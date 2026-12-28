@@ -71,7 +71,7 @@ export default async function GamesPage({
   const jsonLd = buildGameIndexJsonLd({
     pageUrl: canonicalUrl('/games'),
     entries: result.items,
-    gameUrl: (gameId) => canonicalUrl(gamePath(gameId)),
+    gameUrl: (ref) => canonicalUrl(gamePath(ref)),
   });
 
   return (
@@ -133,7 +133,7 @@ export default async function GamesPage({
 
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {result.items.map((game) => (
-              <GameCard key={game.gameId} game={game} />
+              <GameCard key={gamePath(game.ref)} game={game} />
             ))}
           </div>
 

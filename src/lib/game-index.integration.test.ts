@@ -21,6 +21,11 @@ describe.skipIf(!url)('game-index.ts — Postgres integration', () => {
   const gameId = 1_900_000_000 - (stamp % 800_000_000);
   const secondGameId = gameId - 1;
   const hiddenOnlyGameId = gameId - 2;
+  const rawgDupId = gameId - 3;
+
+  const igdbGameId = 1_200_000_000 - (stamp % 200_000_000);
+  const igdbSlug = `it-gi-igdb-${stamp}`;
+  const igdbName = `IGDB Index IT ${stamp}`;
 
   const p = {
     a: `it-gi-${stamp}-plate-a`,
@@ -31,6 +36,9 @@ describe.skipIf(!url)('game-index.ts — Postgres integration', () => {
     unlinked: `it-gi-${stamp}-plate-unlinked`,
     hidden: `it-gi-${stamp}-plate-hidden`,
     hiddenOnly: `it-gi-${stamp}-plate-hidden-only`,
+    igdbOnly: `it-gi-${stamp}-plate-igdb-only`,
+    igdbBoth: `it-gi-${stamp}-plate-igdb-both`,
+    igdbUnlinked: `it-gi-${stamp}-plate-igdb-unlinked`,
   };
   const allPlateIds = Object.values(p);
 
@@ -61,6 +69,7 @@ describe.skipIf(!url)('game-index.ts — Postgres integration', () => {
       id: string;
       userId: string;
       gameId: number | null;
+      igdbId?: number | null;
       gameName: string;
       platform: string;
       votes: number;
@@ -72,6 +81,7 @@ describe.skipIf(!url)('game-index.ts — Postgres integration', () => {
       id: options.id,
       userId: options.userId,
       gameId: options.gameId,
+      igdbId: options.igdbId ?? null,
       gameName: options.gameName,
       platform: options.platform,
       hash: `hash-${options.id}`,
@@ -175,12 +185,57 @@ describe.skipIf(!url)('game-index.ts — Postgres integration', () => {
           platinumDate: '2026-08-10',
           moderationStatus: 'UNDER_REVIEW',
         }),
+        plate({
+          id: p.igdbOnly,
+          userId: users.alice,
+          gameId: null,
+          igdbId: igdbGameId,
+          gameName: igdbName,
+          platform: 'PS5',
+          votes: 11,
+          createdAt: '2026-09-10T00:00:00.000Z',
+          platinumDate: '2026-09-10',
+        }),
+        // Both ids: IGDB wins, the RAWG id must not appear as its own game.
+        plate({
+          id: p.igdbBoth,
+          userId: users.bob,
+          gameId: rawgDupId,
+          igdbId: igdbGameId,
+          gameName: igdbName,
+          platform: 'PS4',
+          votes: 5,
+          createdAt: '2026-10-10T00:00:00.000Z',
+          platinumDate: '2026-10-10',
+        }),
+        plate({
+          id: p.igdbUnlinked,
+          userId: users.bob,
+          gameId: null,
+          igdbId: null,
+          gameName: igdbName.toLowerCase(),
+          platform: 'PS5',
+          votes: 4,
+          createdAt: '2026-11-10T00:00:00.000Z',
+          platinumDate: '2026-11-10',
+        }),
       ],
+    });
+
+    await prisma.igdbGame.create({
+      data: {
+        id: igdbGameId,
+        slug: igdbSlug,
+        name: igdbName,
+        coverImageId: 'co1abc',
+        backdropImageId: 'ar1abc',
+      },
     });
   });
 
   afterAll(async () => {
     await prisma.platinum.deleteMany({ where: { id: { in: allPlateIds } } });
+    await prisma.igdbGame.deleteMany({ where: { id: igdbGameId } });
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     await prisma.$disconnect();
   });
@@ -220,6 +275,37 @@ describe.skipIf(!url)('game-index.ts — Postgres integration', () => {
     const ids = new Set(all.items.map((item) => item.gameId));
     expect(ids.has(gameId)).toBe(true);
     expect(ids.has(secondGameId)).toBe(true);
+  });
+
+  it('groups IGDB games by igdbId with cached slug/cover, merging unlinked plates by name', async () => {
+    const result = await gameIndex.getGameIndex({
+      q: igdbName,
+      platform: 'all',
+      sort: 'plates',
+      page: 1,
+    });
+    expect(result.items).toHaveLength(1);
+    const entry = result.items[0]!;
+    expect(entry.ref).toEqual({ source: 'igdb', slug: igdbSlug });
+    expect(entry.igdbId).toBe(igdbGameId);
+    expect(entry.gameId).toBeNull();
+    expect(entry.name).toBe(igdbName);
+    expect(entry.igdbCoverUrl).toBe(
+      'https://images.igdb.com/igdb/image/upload/t_cover_big_2x/co1abc.jpg',
+    );
+    expect(entry.igdbBackdropUrl).toBe(
+      'https://images.igdb.com/igdb/image/upload/t_1080p/ar1abc.jpg',
+    );
+    expect(entry.plateCount).toBe(3);
+    expect(entry.totalVotes).toBe(20);
+
+    const all = await gameIndex.getGameIndex({
+      q: '',
+      platform: 'all',
+      sort: 'votes',
+      page: 1,
+    });
+    expect(all.items.some((item) => item.gameId === rawgDupId)).toBe(false);
   });
 
   it('filters by platform and sorts results', async () => {

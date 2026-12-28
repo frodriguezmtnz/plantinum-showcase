@@ -26,6 +26,11 @@ describe.skipIf(!url)('game-pages.ts — Postgres integration', () => {
   const hiddenOnlyGameId = gameId - 2;
   const unknownGameId = gameId - 5;
 
+  // Cached IGDB game (unique per run) and its slug page.
+  const igdbGameId = 1_500_000_000 - (stamp % 400_000_000);
+  const igdbSlug = `it-igdb-game-${stamp}`;
+  const igdbName = `IGDB Game IT ${stamp}`;
+
   const name = `Game Page IT ${stamp}`;
   const lowerName = name.toLowerCase();
   const upperName = name.toUpperCase();
@@ -39,6 +44,9 @@ describe.skipIf(!url)('game-pages.ts — Postgres integration', () => {
     hidden: `it-game-${stamp}-plate-hidden`, // hidden plate for main game
     review: `it-game-${stamp}-plate-review`, // under-review plate for main game
     hiddenOnly: `it-game-${stamp}-plate-hidden-only`, // only plate of hiddenOnlyGameId
+    igdbA: `it-game-${stamp}-plate-igdb-a`, // alice, IGDB linked
+    igdbBoth: `it-game-${stamp}-plate-igdb-both`, // bob, both ids: IGDB wins
+    igdbUnlinked: `it-game-${stamp}-plate-igdb-unlinked`, // carol, joins by exact name
   };
   const allPlateIds = Object.values(p);
   const period = getCurrentPeriod();
@@ -47,6 +55,7 @@ describe.skipIf(!url)('game-pages.ts — Postgres integration', () => {
     id: string;
     userId: string;
     gameId: number | null;
+    igdbId?: number | null;
     gameName: string;
     platform: string;
     votes: number;
@@ -57,6 +66,7 @@ describe.skipIf(!url)('game-pages.ts — Postgres integration', () => {
     id: options.id,
     userId: options.userId,
     gameId: options.gameId,
+    igdbId: options.igdbId ?? null,
     gameName: options.gameName,
     platform: options.platform,
     hash: `hash-${options.id}`,
@@ -172,7 +182,52 @@ describe.skipIf(!url)('game-pages.ts — Postgres integration', () => {
           createdAt: '2026-01-01T00:00:00.000Z',
           moderationStatus: 'HIDDEN',
         }),
+        platinum({
+          id: p.igdbA,
+          userId: u.alice,
+          gameId: null,
+          igdbId: igdbGameId,
+          gameName: igdbName,
+          platform: 'PS5',
+          votes: 7,
+          platinumDate: '2026-08-10',
+          createdAt: '2026-08-10T00:00:00.000Z',
+        }),
+        // Both ids: belongs to the IGDB page, never to the RAWG gameId page.
+        platinum({
+          id: p.igdbBoth,
+          userId: u.bob,
+          gameId,
+          igdbId: igdbGameId,
+          gameName: igdbName,
+          platform: 'PS4',
+          votes: 50,
+          platinumDate: '2026-09-10',
+          createdAt: '2026-09-10T00:00:00.000Z',
+        }),
+        platinum({
+          id: p.igdbUnlinked,
+          userId: u.carol,
+          gameId: null,
+          igdbId: null,
+          gameName: igdbName.toUpperCase(),
+          platform: 'PS5',
+          votes: 1,
+          platinumDate: '2026-10-10',
+          createdAt: '2026-10-10T00:00:00.000Z',
+        }),
       ],
+    });
+
+    await prisma.igdbGame.create({
+      data: {
+        id: igdbGameId,
+        slug: igdbSlug,
+        name: igdbName,
+        coverImageId: 'co1abc',
+        backdropImageId: 'ar1abc',
+        firstReleaseDate: new Date('2020-09-21T00:00:00.000Z'),
+      },
     });
 
     await prisma.vote.create({
@@ -185,6 +240,7 @@ describe.skipIf(!url)('game-pages.ts — Postgres integration', () => {
       where: { platinumId: { in: allPlateIds } },
     });
     await prisma.platinum.deleteMany({ where: { id: { in: allPlateIds } } });
+    await prisma.igdbGame.deleteMany({ where: { id: igdbGameId } });
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     await prisma.$disconnect();
   });
@@ -288,12 +344,42 @@ describe.skipIf(!url)('game-pages.ts — Postgres integration', () => {
     ).toBe(4);
   });
 
+  it('resolves IGDB pages by cached slug with IGDB winning over RAWG and unlinked plates joining by name', async () => {
+    const game = await gamePages.getGamePage({
+      source: 'igdb',
+      slug: igdbSlug,
+    });
+    expect(game).not.toBeNull();
+    expect(game!.ref).toEqual({ source: 'igdb', slug: igdbSlug });
+    expect(game!.igdbId).toBe(igdbGameId);
+    expect(game!.gameId).toBeNull();
+    expect(game!.name).toBe(igdbName);
+    expect(game!.igdb?.coverUrl).toBe(
+      'https://images.igdb.com/igdb/image/upload/t_cover_big_2x/co1abc.jpg',
+    );
+    expect(game!.igdb?.backdropUrl).toBe(
+      'https://images.igdb.com/igdb/image/upload/t_1080p/ar1abc.jpg',
+    );
+    expect(game!.igdb?.firstReleaseDate).toBe('2020-09-21');
+    expect(game!.plateCount).toBe(3);
+    expect(game!.hunterCount).toBe(3);
+    expect(game!.totalVotes).toBe(58);
+    expect(new Set(game!.latestPlates.map((item) => item.platinum.id))).toEqual(
+      new Set([p.igdbA, p.igdbBoth, p.igdbUnlinked]),
+    );
+    expect(
+      await gamePages.getGamePage({ source: 'igdb', slug: 'missing-slug' }),
+    ).toBeNull();
+  });
+
   it('lists other public games for the sidebar without the current one', async () => {
     const others = await gamePages.getOtherGames(gameId, 1000);
-    const ids = others.map((entry) => entry.gameId);
-    expect(ids).toContain(otherGameId);
-    expect(ids).not.toContain(gameId);
-    expect(ids).not.toContain(hiddenOnlyGameId);
+    const rawgIds = others.map((entry) =>
+      entry.ref.source === 'rawg' ? entry.ref.gameId : null,
+    );
+    expect(rawgIds).toContain(otherGameId);
+    expect(rawgIds).not.toContain(gameId);
+    expect(rawgIds).not.toContain(hiddenOnlyGameId);
   });
 
   it('attaches the viewer vote state for the current user', async () => {
@@ -310,16 +396,35 @@ describe.skipIf(!url)('game-pages.ts — Postgres integration', () => {
     ).toBe(true);
   });
 
-  it('lists public game ids for the sitemap with the newest published plate date', async () => {
-    const entries = await gamePages.getPublicGameIds();
-    const main = entries.find((entry) => entry.gameId === gameId);
+  it('lists public game entries for the sitemap with the newest published plate date', async () => {
+    const entries = await gamePages.getPublicGameEntries();
+    const main = entries.find(
+      (entry) =>
+        entry.ref.source === 'rawg' && entry.ref.gameId === gameId,
+    );
     expect(main).toBeDefined();
     expect(main!.lastModified?.toISOString()).toBe(
       '2026-03-10T00:00:00.000Z',
     );
-    expect(entries.some((entry) => entry.gameId === otherGameId)).toBe(true);
-    expect(entries.some((entry) => entry.gameId === hiddenOnlyGameId)).toBe(
-      false,
+    expect(
+      entries.some(
+        (entry) =>
+          entry.ref.source === 'rawg' && entry.ref.gameId === otherGameId,
+      ),
+    ).toBe(true);
+    expect(
+      entries.some(
+        (entry) =>
+          entry.ref.source === 'rawg' && entry.ref.gameId === hiddenOnlyGameId,
+      ),
+    ).toBe(false);
+
+    const igdbEntry = entries.find(
+      (entry) => entry.ref.source === 'igdb' && entry.ref.slug === igdbSlug,
+    );
+    expect(igdbEntry).toBeDefined();
+    expect(igdbEntry!.lastModified?.toISOString()).toBe(
+      '2026-09-10T00:00:00.000Z',
     );
   });
 });

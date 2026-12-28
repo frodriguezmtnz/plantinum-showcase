@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 import { prisma } from "@/lib/prisma";
 import { getArchivedPeriods } from "@/lib/history";
-import { gamePath, getPublicGameIds } from "@/lib/game-pages";
+import { gamePath, getPublicGameEntries } from "@/lib/game-pages";
 import { recapPath } from "@/lib/recap";
 import { getPublicRecapEntries } from "@/lib/recap-data";
 import { getPublicProfileSitemapEntries } from "@/lib/sitemap-profiles";
@@ -40,7 +40,7 @@ export async function generateSitemaps() {
   const [platinumCount, profileCount, games, recapEntries] = await Promise.all([
     prisma.platinum.count({ where: PUBLIC_PLATINUM_WHERE }),
     prisma.user.count({ where: PUBLIC_PROFILE_WHERE }),
-    getPublicGameIds(),
+    getPublicGameEntries(),
     getPublicRecapEntries(),
   ]);
   const chunks = Math.max(
@@ -71,7 +71,7 @@ export default async function sitemap(props: {
         take: PAGE_SIZE,
       }),
       getPublicProfileSitemapEntries({ skip, take: PAGE_SIZE }),
-      getPublicGameIds(),
+      getPublicGameEntries(),
       getPublicRecapEntries(),
       page === 0 ? getArchivedPeriods() : Promise.resolve([]),
     ]);
@@ -104,7 +104,7 @@ export default async function sitemap(props: {
       priority: 0.6,
     })),
     ...gamePage.map((game) => ({
-      url: `${base}${gamePath(game.gameId)}`,
+      url: `${base}${gamePath(game.ref)}`,
       ...(game.lastModified ? { lastModified: game.lastModified } : {}),
       changeFrequency: "weekly" as const,
       priority: 0.5,

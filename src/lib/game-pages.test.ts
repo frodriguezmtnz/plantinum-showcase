@@ -179,15 +179,105 @@ describe('pickOtherGames', () => {
 
   it('excludes the current game and unlinked rows, ranking by plates then votes then name', () => {
     expect(pickOtherGames(rows, 1)).toEqual([
-      { gameId: 2, name: 'gamma', plateCount: 2, totalVotes: 7 },
-      { gameId: 3, name: 'Alpha', plateCount: 1, totalVotes: 20 },
-      { gameId: 4, name: 'Beta', plateCount: 1, totalVotes: 20 },
+      {
+        ref: { source: 'rawg', gameId: 2 },
+        name: 'gamma',
+        plateCount: 2,
+        totalVotes: 7,
+      },
+      {
+        ref: { source: 'rawg', gameId: 3 },
+        name: 'Alpha',
+        plateCount: 1,
+        totalVotes: 20,
+      },
+      {
+        ref: { source: 'rawg', gameId: 4 },
+        name: 'Beta',
+        plateCount: 1,
+        totalVotes: 20,
+      },
     ]);
   });
 
   it('respects the limit and tolerates empty input', () => {
     expect(pickOtherGames(rows, 1, 1)).toHaveLength(1);
     expect(pickOtherGames([], 1)).toEqual([]);
+  });
+
+  it('uses IGDB slugs for IGDB rows, prefers IGDB over RAWG, and skips missing metadata', () => {
+    const meta = new Map([
+      [
+        500,
+        {
+          id: 500,
+          slug: 'hades',
+          name: 'Hades',
+          coverUrl: null,
+          backdropUrl: null,
+          firstReleaseDate: null,
+        },
+      ],
+    ]);
+    const mixed = [
+      {
+        gameId: null,
+        igdbId: 500,
+        gameName: 'hades',
+        votes: 5,
+        createdAt: '2026-01-01',
+      },
+      // Same title but RAWG-linked: stays a separate game entry.
+      {
+        gameId: 100,
+        igdbId: null,
+        gameName: 'Hades',
+        votes: 3,
+        createdAt: '2026-01-01',
+      },
+      // Plate with both ids belongs to the IGDB group (no duplicate RAWG row).
+      {
+        gameId: 999,
+        igdbId: 500,
+        gameName: 'Hades',
+        votes: 2,
+        createdAt: '2026-01-02',
+      },
+      {
+        gameId: null,
+        igdbId: 600,
+        gameName: 'No Meta',
+        votes: 99,
+        createdAt: '2026-01-01',
+      },
+    ];
+
+    expect(pickOtherGames(mixed, 123, 10, meta)).toEqual([
+      {
+        ref: { source: 'igdb', slug: 'hades' },
+        name: 'Hades',
+        plateCount: 2,
+        totalVotes: 7,
+      },
+      {
+        ref: { source: 'rawg', gameId: 100 },
+        name: 'Hades',
+        plateCount: 1,
+        totalVotes: 3,
+      },
+    ]);
+
+    // Excluding by IGDB slug drops the IGDB group (the RAWG one stays).
+    expect(
+      pickOtherGames(mixed, { source: 'igdb', slug: 'hades' }, 10, meta),
+    ).toEqual([
+      {
+        ref: { source: 'rawg', gameId: 100 },
+        name: 'Hades',
+        plateCount: 1,
+        totalVotes: 3,
+      },
+    ]);
   });
 });
 
@@ -229,6 +319,26 @@ describe('buildGamePageJsonLd', () => {
           name: 'Bloodborne',
         },
       ],
+    });
+  });
+
+  it('adds IGDB cover, release date and platforms when provided', () => {
+    const data = buildGamePageJsonLd({
+      name: 'Hades',
+      pageUrl: 'https://example.test/games/hades',
+      plates: [],
+      platinumUrl: (id) => `https://example.test/platinum/${id}`,
+      image: 'https://images.igdb.com/igdb/image/upload/t_cover_big_2x/co1abc.jpg',
+      releaseDate: '2020-09-21',
+      platforms: ['PlayStation 5'],
+    });
+    expect(data.mainEntity).toEqual({
+      '@type': 'VideoGame',
+      name: 'Hades',
+      image:
+        'https://images.igdb.com/igdb/image/upload/t_cover_big_2x/co1abc.jpg',
+      datePublished: '2020-09-21',
+      gamePlatform: ['PlayStation 5'],
     });
   });
 });

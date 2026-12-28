@@ -118,6 +118,7 @@ export function UploadForm({ emailVerified }: { emailVerified: boolean }) {
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [quota, setQuota] = useState<Awaited<ReturnType<typeof getUploadQuota>>>(null);
   const [gameId, setGameId] = useState<number | null>(null);
+  const [igdbId, setIgdbId] = useState<number | null>(null);
   const [pollExhausted, setPollExhausted] = useState(false);
   // Survives effect re-runs (HMR, StrictMode): the poll budget belongs to the
   // plate, not to the mount that happens to be watching it.
@@ -305,7 +306,9 @@ export function UploadForm({ emailVerified }: { emailVerified: boolean }) {
       const formData = new FormData();
       formData.set("title", data.title);
       formData.set("gameName", data.gameName);
-      if (gameId !== null) {
+      if (igdbId !== null) {
+        formData.set("igdbId", String(igdbId));
+      } else if (gameId !== null) {
         formData.set("gameId", String(gameId));
       }
       formData.set("platform", data.platform);
@@ -343,6 +346,7 @@ export function UploadForm({ emailVerified }: { emailVerified: boolean }) {
       });
       form.reset();
       setGameId(null);
+      setIgdbId(null);
       setPreview(null);
 
       toast({
@@ -607,9 +611,11 @@ export function UploadForm({ emailVerified }: { emailVerified: boolean }) {
                       <GameNameField
                         value={field.value}
                         gameId={gameId}
-                        onChange={({ name, gameId: nextGameId }) => {
+                        igdbId={igdbId}
+                        onChange={({ name, gameId: nextGameId, igdbId: nextIgdbId }) => {
                           field.onChange(name);
                           setGameId(nextGameId);
+                          setIgdbId(nextIgdbId);
                         }}
                         name={field.name}
                         onBlur={field.onBlur}

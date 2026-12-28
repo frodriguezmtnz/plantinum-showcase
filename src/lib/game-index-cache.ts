@@ -25,7 +25,7 @@ const cachedGameIndexEntries = unstable_cache(
       latestAt: entry.latestAt.toISOString(),
     }));
   },
-  ['game-index-entries-v1'],
+  ['game-index-entries-v2'],
   { tags: [GAME_INDEX_TAG], revalidate: GAME_INDEX_CACHE_SECONDS },
 );
 

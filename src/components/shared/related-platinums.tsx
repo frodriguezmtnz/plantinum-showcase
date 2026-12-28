@@ -2,28 +2,32 @@ import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
 import { auth } from '@/auth';
 import { getPlatinumsForSameGame, getUsersByIds } from '@/lib/data';
-import { gamePath } from '@/lib/game-pages';
 import { PlatinumCard } from '@/components/shared/platinum-card';
 
 interface RelatedPlatinumsProps {
   platinumId: string;
   gameId: number | null;
+  igdbId: number | null;
   gameName: string;
+  /** Canonical game page URL when the plate is linked (IGDB slug or RAWG id). */
+  gameHref?: string | null;
 }
 
 /**
- * "More platinums for this game" rail on the detail page. Uses the RAWG
- * `gameId` when the plate is linked so different spellings of the same game
- * still meet, with an exact-name fallback for unlinked plates.
+ * "More platinums for this game" rail on the detail page. Uses the linked game
+ * id (IGDB wins over RAWG) when the plate is linked so different spellings of
+ * the same game still meet, with an exact-name fallback for unlinked plates.
  */
 export async function RelatedPlatinums({
   platinumId,
   gameId,
+  igdbId,
   gameName,
+  gameHref = null,
 }: RelatedPlatinumsProps) {
   const session = await auth();
   const plates = await getPlatinumsForSameGame(
-    { gameId, gameName },
+    { gameId, igdbId, gameName },
     platinumId,
     session?.user?.id,
   );
@@ -47,7 +51,7 @@ export async function RelatedPlatinums({
           </p>
         </div>
         <Link
-          href={gameId ? gamePath(gameId) : `/explore?q=${encodeURIComponent(gameName)}`}
+          href={gameHref ?? `/explore?q=${encodeURIComponent(gameName)}`}
           className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary transition-colors hover:text-primary/80"
         >
           See all
