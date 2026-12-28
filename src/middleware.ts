@@ -16,7 +16,43 @@ import { NextRequest, NextResponse } from "next/server";
 // still carried 'unsafe-inline'.
 const isDev = process.env.NODE_ENV !== "production";
 
-export function middleware(request: NextRequest) {
+// Legacy numeric game pages (`/games/3498`) redirect to their IGDB slug once
+// every published plate was migrated. Resolved before rendering so the
+// response is a real 308 (a redirect thrown inside the streamed page would
+// only become a client-side meta refresh).
+const LEGACY_GAME_PATH = /^\/games\/(\d+)\/?$/;
+
+async function legacyGameRedirect(request: NextRequest): Promise<Response | null> {
+  if (request.method !== "GET" && request.method !== "HEAD") return null;
+  const match = LEGACY_GAME_PATH.exec(request.nextUrl.pathname);
+  if (!match) return null;
+  try {
+    const lookup = await fetch(
+      new URL(`/api/games/legacy-redirect/${match[1]}`, request.url),
+      {
+        headers: { accept: "application/json" },
+        cache: "no-store",
+        signal: AbortSignal.timeout(3000),
+      },
+    );
+    if (!lookup.ok) return null;
+    const payload = (await lookup.json()) as { slug?: unknown };
+    if (typeof payload.slug !== "string" || payload.slug.length === 0) {
+      return null;
+    }
+    const target = request.nextUrl.clone();
+    target.pathname = `/games/${payload.slug}`;
+    return NextResponse.redirect(target, 308);
+  } catch {
+    // Lookup failed: fall through and let the page resolve normally.
+    return null;
+  }
+}
+
+export async function middleware(request: NextRequest) {
+  const redirect = await legacyGameRedirect(request);
+  if (redirect) return redirect;
+
   const nonce = crypto.randomUUID().replace(/-/g, "");
 
   const scriptSrc = isDev

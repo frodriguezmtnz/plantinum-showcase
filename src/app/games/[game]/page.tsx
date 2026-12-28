@@ -79,6 +79,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       robots: { index: false, follow: false },
     };
   }
+  // Redirecting in generateMetadata (before the Suspense streaming shell) makes
+  // this a real 308 instead of a client-side meta refresh.
+  if (resolved.kind === 'igdb' && !resolved.canonical) {
+    permanentRedirect(gamePath(resolved.ref));
+  }
 
   const session = await auth();
   const game = await loadGamePage(resolved.ref, session?.user?.id);

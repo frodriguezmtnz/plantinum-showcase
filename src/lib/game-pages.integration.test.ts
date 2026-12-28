@@ -10,6 +10,7 @@ const url = process.env.TEST_DATABASE_URL;
 
 describe.skipIf(!url)('game-pages.ts — Postgres integration', () => {
   let gamePages: typeof import('@/lib/game-pages');
+  let gameRedirect: typeof import('@/lib/game-redirect');
   let prisma: (typeof import('@/lib/prisma'))['prisma'];
 
   const stamp = Date.now();
@@ -92,6 +93,7 @@ describe.skipIf(!url)('game-pages.ts — Postgres integration', () => {
   beforeAll(async () => {
     process.env.DATABASE_URL = url;
     gamePages = await import('@/lib/game-pages');
+    gameRedirect = await import('@/lib/game-redirect');
     prisma = (await import('@/lib/prisma')).prisma;
 
     await prisma.user.createMany({
@@ -413,6 +415,11 @@ describe.skipIf(!url)('game-pages.ts — Postgres integration', () => {
     expect(canonical.kind).toBe('igdb');
     if (canonical.kind !== 'igdb') return;
     expect(canonical.canonical).toBe(true);
+
+    const lookup = await gameRedirect.resolveRawgGameRedirect(migratedRawgId);
+    expect(lookup?.slug).toBe(igdbSlug2);
+    // Mixed / rawg-only games never redirect at the lookup level.
+    expect(await gameRedirect.resolveRawgGameRedirect(gameId)).toBeNull();
   });
 
   it('keeps RAWG pages while rawg-only plates remain and 404s unknown segments', async () => {

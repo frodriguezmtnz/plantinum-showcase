@@ -19,10 +19,10 @@ import {
 import {
   getCachedIgdbGameBySlug,
   getCachedIgdbGamesByIds,
-  getIgdbGameById,
   resolveIgdbSlug,
   type IgdbGameView,
 } from '@/lib/igdb-games';
+import { resolveRawgGameRedirect } from '@/lib/game-redirect';
 
 export {
   MAX_GAME_ID,
@@ -613,38 +613,6 @@ export type GameSegmentResolution =
       canonical: boolean;
     }
   | { kind: 'missing' };
-
-/**
- * A legacy numeric RAWG page whose published plates were all migrated to one
- * IGDB game redirects to that game's slug page. Returns null while any
- * published plate still belongs to the RAWG page (mixed state keeps both) or
- * when the legacy id is not mapped to a single cached IGDB game.
- */
-async function resolveRawgGameRedirect(
-  gameId: number,
-): Promise<IgdbGameView | null> {
-  try {
-    const rawgOnly = await prisma.platinum.count({
-      where: { ...PUBLISHED_ONLY, gameId, igdbId: null },
-    });
-    if (rawgOnly > 0) return null;
-
-    const migrated = await prisma.platinum.findMany({
-      where: { ...PUBLISHED_ONLY, gameId, igdbId: { not: null } },
-      select: { igdbId: true },
-      distinct: ['igdbId'],
-    });
-    if (migrated.length !== 1) return null;
-    const igdbId = migrated[0]?.igdbId;
-    if (igdbId == null) return null;
-
-    const cached = await getCachedIgdbGamesByIds([igdbId]);
-    return cached.get(igdbId) ?? (await getIgdbGameById(igdbId));
-  } catch (error) {
-    console.warn('[games] legacy redirect lookup failed', error);
-    return null;
-  }
-}
 
 /**
  * Resolve the `/games/[game]` segment: numeric ids stay RAWG pages unless all
