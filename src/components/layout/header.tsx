@@ -17,6 +17,7 @@ import {
   Bell,
   Settings,
   FlaskConical,
+  Gamepad2,
 } from 'lucide-react';
 import { Logo } from '@/components/shared/logo';
 import { NotificationBell } from '@/components/shared/notification-bell';
@@ -47,6 +48,7 @@ import { cn } from '@/lib/utils';
 const navLinks = [
   { href: '/', label: 'Home', icon: Trophy },
   { href: '/explore', label: 'Explore', icon: Compass },
+  { href: '/games', label: 'Games', icon: Gamepad2 },
   { href: '/hall-of-fame', label: 'Hall of Fame', icon: Crown },
   ...(process.env.NODE_ENV === 'development'
     ? [{ href: '/design/prism-gallery', label: 'Prism', icon: FlaskConical }]
@@ -57,6 +59,11 @@ const navPill =
   'flex h-10 items-center gap-2 rounded-full px-4 text-[15px] font-semibold transition-colors duration-200';
 const navActive = 'bg-primary/90 text-primary-foreground shadow-lift ring-1 ring-primary-foreground/60';
 const navIdle = 'text-secondary-foreground/80 hover:bg-accent hover:text-accent-foreground';
+
+function isNavActive(pathname: string, href: string): boolean {
+  if (href === '/') return pathname === '/';
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
 
 // Spread the rest onto the Link so SheetClose's `onClick` (passed by Radix
 // Slot) actually reaches it — otherwise tapping a nav item navigates but the
@@ -114,18 +121,21 @@ export function Header() {
       <div className="container flex h-16 items-center">
         <div className="flex items-center gap-2 md:gap-6 mr-auto min-w-0">
           <Logo size="sm" />
-          <nav className="hidden md:flex items-center gap-1" aria-label="Primary">
-            {navLinks.map((link) => (
-              <Link
-                href={link.href}
-                key={link.href}
-                className={cn(navPill, pathname === link.href ? navActive : navIdle)}
-                aria-current={pathname === link.href ? 'page' : undefined}
-              >
-                <link.icon className="h-4 w-4" />
-                {link.label}
-              </Link>
-            ))}
+          <nav className="hidden lg:flex items-center gap-1" aria-label="Primary">
+            {navLinks.map((link) => {
+              const active = isNavActive(pathname, link.href);
+              return (
+                <Link
+                  href={link.href}
+                  key={link.href}
+                  className={cn(navPill, active ? navActive : navIdle)}
+                  aria-current={active ? 'page' : undefined}
+                >
+                  <link.icon className="h-4 w-4" />
+                  {link.label}
+                </Link>
+              );
+            })}
           </nav>
         </div>
 
@@ -214,7 +224,7 @@ export function Header() {
                </>
             )}
             
-            <div className="md:hidden">
+            <div className="lg:hidden">
               <Sheet>
                 <SheetTrigger asChild>
                   <Button variant="ghost" size="icon">
@@ -231,7 +241,7 @@ export function Header() {
                   <nav className="flex flex-col gap-2 p-4">
                     {navLinks.map((link) => (
                       <SheetClose asChild key={link.href}>
-                        <NavLink href={link.href} active={pathname === link.href}>
+                        <NavLink href={link.href} active={isNavActive(pathname, link.href)}>
                           <link.icon className="mr-2 h-4 w-4" />
                           {link.label}
                         </NavLink>
