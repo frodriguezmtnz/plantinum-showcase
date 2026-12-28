@@ -95,15 +95,11 @@ export interface PlatformCount {
   count: number;
 }
 
-/** Platform split, biggest first with the site's PS5/PS4/PS3 order as tie-break. */
-export function computePlatformBreakdown(
-  rows: { platform: string }[],
+/** Sort platform counts: biggest first, PS5/PS4/PS3 order as tie-break. */
+export function sortPlatformCounts(
+  counts: Iterable<[string, number]>,
 ): PlatformCount[] {
-  const counts = new Map<string, number>();
-  for (const row of rows) {
-    counts.set(row.platform, (counts.get(row.platform) ?? 0) + 1);
-  }
-  return [...counts.entries()]
+  return [...counts]
     .map(([platform, count]) => ({ platform, count }))
     .sort((a, b) => {
       if (b.count !== a.count) return b.count - a.count;
@@ -114,6 +110,17 @@ export function computePlatformBreakdown(
       if (bIndex !== -1) return 1;
       return a.platform.localeCompare(b.platform);
     });
+}
+
+/** Platform split, biggest first with the site's PS5/PS4/PS3 order as tie-break. */
+export function computePlatformBreakdown(
+  rows: { platform: string }[],
+): PlatformCount[] {
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    counts.set(row.platform, (counts.get(row.platform) ?? 0) + 1);
+  }
+  return sortPlatformCounts(counts);
 }
 
 export interface HunterRankRow {

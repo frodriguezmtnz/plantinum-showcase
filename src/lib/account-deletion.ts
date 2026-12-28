@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { reserveUsername } from '@/lib/username-registry';
 import { avatarImageKey, deleteImage, isStorageConfigured } from '@/lib/b2';
 import { imageKeyFromUrl } from '@/lib/moderation-core';
+import { revalidateGameIndex } from '@/lib/game-cache';
 
 export interface DeletableUser {
   id: string;
@@ -27,6 +28,7 @@ function safeRevalidateLayout(): void {
   } catch (error) {
     console.warn('[account-deletion] revalidatePath skipped', error);
   }
+  revalidateGameIndex();
 }
 
 /**
