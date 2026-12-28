@@ -34,6 +34,9 @@ const MONTH_YEAR_FORMATTER = new Intl.DateTimeFormat('en-US', {
   year: 'numeric',
 });
 
+const SIDEBAR_CARD =
+  'panel-solid rounded-2xl p-6 transition-shadow duration-300 hover:shadow-glow focus-within:shadow-glow';
+
 function formatMonthYear(value: Date): string {
   return MONTH_YEAR_FORMATTER.format(value);
 }
@@ -129,8 +132,7 @@ export default async function GamePage({ params }: Props) {
       <header className="panel-solid rounded-2xl p-6 md:p-10">
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-center">
           <div>
-            <p className="field-mark">Game</p>
-            <h1 className="mt-2 break-words font-headline text-4xl font-bold tracking-tight text-balance md:text-5xl">
+            <h1 className="break-words font-headline text-4xl font-bold tracking-tight text-balance md:text-5xl">
               {game.name}
             </h1>
             <p className="mt-3 max-w-2xl text-muted-foreground">
@@ -372,7 +374,7 @@ export default async function GamePage({ params }: Props) {
 
         <aside className="min-w-0 lg:order-2">
           <div className="space-y-6 lg:sticky lg:top-24">
-            <div className="panel-solid rounded-2xl p-6 transition-shadow duration-300 hover:shadow-glow focus-within:shadow-glow">
+            <div className={SIDEBAR_CARD}>
               <h2 className="font-headline text-xl font-bold tracking-tight">
                 Top trophy hunters for this game
               </h2>
@@ -419,7 +421,7 @@ export default async function GamePage({ params }: Props) {
               </Link>
             </div>
 
-            <div className="panel-solid rounded-2xl p-6">
+            <div className={SIDEBAR_CARD}>
               <h2 className="font-headline text-xl font-bold tracking-tight">
                 More games
               </h2>
