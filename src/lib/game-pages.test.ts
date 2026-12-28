@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildGameActivity,
   buildGamePageJsonLd,
   computePlatformBreakdown,
   gamePath,
+  GAME_ACTIVITY_MONTHS,
   MAX_GAME_ID,
   parseGameId,
   pickCanonicalGameName,
+  pickOtherGames,
   rankGameHunters,
 } from '@/lib/game-pages';
 
@@ -109,6 +112,82 @@ describe('rankGameHunters', () => {
       3,
     );
     expect(ranked.map((row) => row.userId)).toEqual(['dave', 'alice', 'bob']);
+  });
+});
+
+describe('buildGameActivity', () => {
+  const now = new Date('2026-06-15T12:00:00Z');
+
+  it('returns 12 zero-filled months ending on the current Europe/Madrid period', () => {
+    const months = buildGameActivity([], now);
+    expect(months).toHaveLength(GAME_ACTIVITY_MONTHS);
+    expect(months[0]!.key).toBe('2025-07');
+    expect(months[months.length - 1]!.key).toBe('2026-06');
+    expect(months.every((month) => month.count === 0)).toBe(true);
+  });
+
+  it('buckets dates by Europe/Madrid month and ignores dates outside the window', () => {
+    const months = buildGameActivity(
+      [
+        '2026-06-01T00:00:00Z',
+        '2026-06-02T10:00:00Z',
+        '2026-01-15T10:00:00Z',
+        // 31 Jan 23:30 UTC is already February in Madrid.
+        '2026-01-31T23:30:00Z',
+        // Last June (outside the 12-month window: starts July 2025).
+        '2025-06-20T10:00:00Z',
+        // Older than the window.
+        '2024-05-10T10:00:00Z',
+        new Date('2026-03-05T12:00:00Z'),
+        // Invalid input is ignored.
+        'not-a-date',
+      ],
+      now,
+    );
+    const counts = Object.fromEntries(months.map((month) => [month.key, month.count]));
+    expect(counts['2026-06']).toBe(2);
+    expect(counts['2026-02']).toBe(1);
+    expect(counts['2026-01']).toBe(1);
+    expect(counts['2026-03']).toBe(1);
+    expect(counts['2025-06']).toBeUndefined();
+    expect(
+      months.reduce((sum, month) => sum + month.count, 0),
+    ).toBe(5);
+  });
+
+  it('wraps across the year boundary', () => {
+    const months = buildGameActivity(
+      ['2026-01-10T00:00:00Z', '2025-12-31T00:00:00Z'],
+      new Date('2026-01-20T12:00:00Z'),
+    );
+    expect(months[0]!.key).toBe('2025-02');
+    expect(months[months.length - 1]!.key).toBe('2026-01');
+    expect(months.find((month) => month.key === '2026-01')!.count).toBe(1);
+    expect(months.find((month) => month.key === '2025-12')!.count).toBe(1);
+  });
+});
+
+describe('pickOtherGames', () => {
+  const rows = [
+    { gameId: 1, gameName: 'Current', votes: 99, createdAt: '2026-01-01' },
+    { gameId: 2, gameName: 'Gamma', votes: 3, createdAt: '2026-01-01' },
+    { gameId: 2, gameName: 'gamma', votes: 4, createdAt: '2026-02-01' },
+    { gameId: 3, gameName: 'Alpha', votes: 20, createdAt: '2026-01-01' },
+    { gameId: 4, gameName: 'Beta', votes: 20, createdAt: '2026-01-01' },
+    { gameId: null, gameName: 'Unlinked', votes: 500, createdAt: '2026-01-01' },
+  ];
+
+  it('excludes the current game and unlinked rows, ranking by plates then votes then name', () => {
+    expect(pickOtherGames(rows, 1)).toEqual([
+      { gameId: 2, name: 'gamma', plateCount: 2, totalVotes: 7 },
+      { gameId: 3, name: 'Alpha', plateCount: 1, totalVotes: 20 },
+      { gameId: 4, name: 'Beta', plateCount: 1, totalVotes: 20 },
+    ]);
+  });
+
+  it('respects the limit and tolerates empty input', () => {
+    expect(pickOtherGames(rows, 1, 1)).toHaveLength(1);
+    expect(pickOtherGames([], 1)).toEqual([]);
   });
 });
 
