@@ -65,6 +65,7 @@ import {
   type ModerationDecision,
   type PlatinumModerationOp,
 } from "@/lib/moderation-core";
+import { revalidateGameIndex } from "@/lib/game-cache";
 
 export type { ModerationDecision, PlatinumModerationOp } from "@/lib/moderation-core";
 
@@ -231,6 +232,7 @@ async function screenPlatinumUpload(
     revalidatePath("/");
     revalidatePath("/explore");
     revalidatePath("/hall-of-fame");
+    revalidateGameIndex();
 
     if (status === "HIDDEN") {
       await confirmPlateAsBad(

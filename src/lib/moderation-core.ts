@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { deleteImage } from '@/lib/b2';
 import { notifyFollowersAboutPublishedPlate, notifyUser } from '@/lib/notifications';
 import { strikesAfterRestore } from '@/lib/moderation-policy';
+import { revalidateGameIndex } from '@/lib/game-cache';
 
 const IMAGE_URL_PREFIX = '/api/images/';
 const STORED_KEY_PATTERN = /^platinums\/[a-f0-9]{64}\.avif$/;
@@ -121,6 +122,7 @@ export function revalidateVotePaths(
   if (ownerUsername) {
     safeRevalidate(`/u/${ownerUsername}`);
   }
+  revalidateGameIndex();
 }
 
 /** Shared removal: cuts the frozen link, drops the row and cleans up B2. */
@@ -159,6 +161,7 @@ export async function removePlatinumRecord(
   if (ownerUsername) {
     safeRevalidate(`/u/${ownerUsername}`);
   }
+  revalidateGameIndex();
 }
 
 export type ModerationDecision = 'dismiss' | 'hide' | 'delete';
