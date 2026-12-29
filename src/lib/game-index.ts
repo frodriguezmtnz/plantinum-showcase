@@ -405,14 +405,10 @@ export interface GameIndexResult {
   hasNext: boolean;
 }
 
-/**
- * Apply search, platform filter, sort and pagination to built entries.
- * Search ignores accents/case/edition suffixes and ranks prefix matches first.
- */
-export function queryGameIndex(
+function filterAndSortGameIndex(
   entries: GameIndexEntry[],
   params: GameIndexParams,
-): GameIndexResult {
+): { entry: GameIndexEntry; rank: number }[] {
   const query = normalizeGameName(params.q);
 
   const filtered = entries
@@ -441,6 +437,19 @@ export function queryGameIndex(
     if (a.rank !== b.rank) return a.rank - b.rank;
     return bySort(a.entry, b.entry);
   });
+  return filtered;
+}
+
+/**
+ * Apply search, platform filter, sort and single-page pagination to built
+ * entries (used by the "Load more" action). Search ignores accents/case/edition
+ * suffixes and ranks prefix matches first.
+ */
+export function queryGameIndex(
+  entries: GameIndexEntry[],
+  params: GameIndexParams,
+): GameIndexResult {
+  const filtered = filterAndSortGameIndex(entries, params);
 
   const total = filtered.length;
   const totalPages = Math.max(1, Math.ceil(total / GAME_INDEX_PAGE_SIZE));
@@ -448,6 +457,33 @@ export function queryGameIndex(
   const start = (page - 1) * GAME_INDEX_PAGE_SIZE;
   const items = filtered
     .slice(start, start + GAME_INDEX_PAGE_SIZE)
+    .map((item) => item.entry);
+
+  return {
+    items,
+    total,
+    page,
+    pageSize: GAME_INDEX_PAGE_SIZE,
+    totalPages,
+    hasNext: page < totalPages,
+  };
+}
+
+/**
+ * First `page` pages accumulated (used by /games so reloading or opening a
+ * shared `?page=N` link renders the same list the visitor loaded with clicks).
+ */
+export function queryGameIndexCumulative(
+  entries: GameIndexEntry[],
+  params: GameIndexParams,
+): GameIndexResult {
+  const filtered = filterAndSortGameIndex(entries, params);
+
+  const total = filtered.length;
+  const totalPages = Math.max(1, Math.ceil(total / GAME_INDEX_PAGE_SIZE));
+  const page = Math.min(Math.max(1, params.page), totalPages);
+  const items = filtered
+    .slice(0, page * GAME_INDEX_PAGE_SIZE)
     .map((item) => item.entry);
 
   return {
@@ -761,11 +797,18 @@ export async function getGameIndexEntries(): Promise<GameIndexEntry[]> {
   return loadCachedGameIndexEntries();
 }
 
-/** Aggregate the public games index (cached) and apply the query params. */
+/** Aggregate the public games index (cached) and return one page. */
 export async function getGameIndex(
   params: GameIndexParams,
 ): Promise<GameIndexResult> {
   return queryGameIndex(await getGameIndexEntries(), params);
+}
+
+/** Aggregate the public games index (cached), accumulating pages 1..N. */
+export async function getGameIndexCumulative(
+  params: GameIndexParams,
+): Promise<GameIndexResult> {
+  return queryGameIndexCumulative(await getGameIndexEntries(), params);
 }
 
 export function buildGameIndexJsonLd(options: {

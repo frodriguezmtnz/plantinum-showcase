@@ -9,6 +9,7 @@ import { GameCard } from '@/components/games/game-card';
 import { gamePath } from '@/lib/game-ref';
 import {
   appendGamesPage,
+  gamesBrowserPageUrl,
   gamesBrowserServerKey,
   isStaleGamesRequest,
   type GamesBrowserState,
@@ -86,6 +87,15 @@ export function GamesBrowser({
       if (isStaleGamesRequest(requestKey, activeKeyRef.current)) return;
 
       setPageState((prev) => appendGamesPage(prev, result));
+      window.history.replaceState(
+        window.history.state,
+        '',
+        gamesBrowserPageUrl({
+          pathname: window.location.pathname,
+          search: window.location.search,
+          page: result.page,
+        }),
+      );
     } catch {
       if (isStaleGamesRequest(requestKey, activeKeyRef.current)) return;
       toast({

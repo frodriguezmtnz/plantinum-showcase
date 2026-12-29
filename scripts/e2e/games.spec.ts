@@ -29,6 +29,29 @@ test.describe('games index', () => {
     await expect(
       page.getByRole('link', { name: 'View E2E Game 26 platinums' }),
     ).toBeVisible();
+    await expect(page).toHaveURL(/[?&]q=E2E\+Game&page=2$/);
+
+    // Reloading the shared URL renders the same accumulated list server-side.
+    await page.reload();
+    await expect(cards).toHaveCount(26);
+    await expect(counter).toContainText(
+      "Showing 26 of 26 games — you've reached the end.",
+    );
+    await expect(
+      page.getByRole('button', { name: 'Load more games' }),
+    ).toHaveCount(0);
+  });
+
+  test('clamps an out-of-range page in the URL to the last loaded page', async ({
+    page,
+  }) => {
+    await page.goto(`${GAMES_QUERY}&page=99`);
+
+    const cards = page.locator('#main a[aria-label^="View E2E Game "]');
+    await expect(cards).toHaveCount(26);
+    await expect(
+      page.locator('#main [aria-live]').filter({ hasText: /Showing/ }),
+    ).toContainText("Showing 26 of 26 games — you've reached the end.");
   });
 
   test('resets the accumulated list when the search changes', async ({
@@ -47,6 +70,7 @@ test.describe('games index', () => {
     await page.locator('#games-q').fill('E2E Game 25');
 
     await expect(cards).toHaveCount(1);
+    await expect(page).not.toHaveURL(/[?&]page=/);
     await expect(counter).toContainText(
       "Showing 1 of 1 games — you've reached the end.",
     );
