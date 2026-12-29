@@ -402,7 +402,6 @@ export interface GameIndexResult {
   page: number;
   pageSize: number;
   totalPages: number;
-  hasPrevious: boolean;
   hasNext: boolean;
 }
 
@@ -457,7 +456,6 @@ export function queryGameIndex(
     page,
     pageSize: GAME_INDEX_PAGE_SIZE,
     totalPages,
-    hasPrevious: page > 1,
     hasNext: page < totalPages,
   };
 }
@@ -768,29 +766,6 @@ export async function getGameIndex(
   params: GameIndexParams,
 ): Promise<GameIndexResult> {
   return queryGameIndex(await getGameIndexEntries(), params);
-}
-
-/** Relative path for the games index, omitting default params. */
-export function gamesIndexHref(options: {
-  q?: string;
-  platform?: GameIndexPlatformFilter;
-  sort?: GameIndexSort;
-  page?: number;
-}): string {
-  const params = new URLSearchParams();
-  const q = options.q?.trim();
-  if (q) params.set('q', q);
-  if (options.platform && options.platform !== 'all') {
-    params.set('platform', options.platform);
-  }
-  if (options.sort && options.sort !== 'plates') {
-    params.set('sort', options.sort);
-  }
-  if (options.page && options.page > 1) {
-    params.set('page', String(options.page));
-  }
-  const query = params.toString();
-  return query ? `/games?${query}` : '/games';
 }
 
 export function buildGameIndexJsonLd(options: {
