@@ -4,6 +4,7 @@ import {
   buildGameIndexJsonLd,
   parseGameIndexParams,
   queryGameIndex,
+  queryGameIndexCumulative,
   type GameIndexPlateRow,
 } from '@/lib/game-index';
 
@@ -297,6 +298,47 @@ describe('queryGameIndex', () => {
       page: 99,
     });
     expect(clamped.page).toBe(2);
+  });
+
+  it('accumulates pages 1..N for cumulative URLs and clamps out-of-range pages', () => {
+    const many = buildGameIndex(
+      Array.from({ length: 30 }, (_, index) =>
+        plate({
+          id: `p-${index}`,
+          gameId: index + 1,
+          gameName: `Game ${String(index + 1).padStart(2, '0')}`,
+        }),
+      ),
+    );
+    const base = { q: '', platform: 'all' as const, sort: 'plates' as const };
+
+    const first = queryGameIndexCumulative(many, { ...base, page: 1 });
+    expect(first.items).toHaveLength(24);
+    expect(first.total).toBe(30);
+    expect(first.totalPages).toBe(2);
+    expect(first.page).toBe(1);
+    expect(first.hasNext).toBe(true);
+
+    const second = queryGameIndexCumulative(many, { ...base, page: 2 });
+    expect(second.items).toHaveLength(30);
+    expect(second.page).toBe(2);
+    expect(second.hasNext).toBe(false);
+    expect(second.items.map((entry) => entry.gameId)).toEqual(
+      first.items
+        .map((entry) => entry.gameId)
+        .concat([25, 26, 27, 28, 29, 30]),
+    );
+
+    const clamped = queryGameIndexCumulative(many, { ...base, page: 99 });
+    expect(clamped.page).toBe(2);
+    expect(clamped.items).toHaveLength(30);
+    expect(clamped.hasNext).toBe(false);
+
+    const empty = queryGameIndexCumulative([], { ...base, page: 5 });
+    expect(empty.items).toEqual([]);
+    expect(empty.page).toBe(1);
+    expect(empty.totalPages).toBe(1);
+    expect(empty.hasNext).toBe(false);
   });
 });
 

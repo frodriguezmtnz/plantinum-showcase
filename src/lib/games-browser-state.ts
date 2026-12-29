@@ -47,3 +47,22 @@ export function isStaleGamesRequest(
 ): boolean {
   return requestKey !== activeKey;
 }
+
+/**
+ * URL reflecting the accumulated pages loaded with "Load more": page=1 is the
+ * default and omitted, while filters and any other params are preserved.
+ */
+export function gamesBrowserPageUrl(input: {
+  pathname: string;
+  search: string;
+  page: number;
+}): string {
+  const params = new URLSearchParams(input.search);
+  if (input.page > 1) {
+    params.set('page', String(input.page));
+  } else {
+    params.delete('page');
+  }
+  const query = params.toString();
+  return query ? `${input.pathname}?${query}` : input.pathname;
+}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   appendGamesPage,
+  gamesBrowserPageUrl,
   gamesBrowserServerKey,
   isStaleGamesRequest,
   type GamesBrowserState,
@@ -126,5 +127,36 @@ describe('isStaleGamesRequest', () => {
     expect(isStaleGamesRequest('|all|plates|1', 'war|all|plates|1')).toBe(
       true,
     );
+  });
+});
+
+describe('gamesBrowserPageUrl', () => {
+  it('sets page while preserving active filters', () => {
+    expect(
+      gamesBrowserPageUrl({
+        pathname: '/games',
+        search: '?q=E2E+Game&platform=PS5&sort=votes',
+        page: 2,
+      }),
+    ).toBe('/games?q=E2E+Game&platform=PS5&sort=votes&page=2');
+  });
+
+  it('replaces a previous page value', () => {
+    expect(
+      gamesBrowserPageUrl({
+        pathname: '/games',
+        search: '?q=war&page=2',
+        page: 3,
+      }),
+    ).toBe('/games?q=war&page=3');
+  });
+
+  it('omits page=1 and returns the bare pathname without other params', () => {
+    expect(
+      gamesBrowserPageUrl({ pathname: '/games', search: '?page=2', page: 1 }),
+    ).toBe('/games');
+    expect(
+      gamesBrowserPageUrl({ pathname: '/games', search: '', page: 1 }),
+    ).toBe('/games');
   });
 });

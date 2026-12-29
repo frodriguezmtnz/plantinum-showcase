@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { Gamepad2, SearchX } from 'lucide-react';
 import {
   buildGameIndexJsonLd,
-  getGameIndex,
+  getGameIndexCumulative,
   parseGameIndexParams,
 } from '@/lib/game-index';
 import { gamePath } from '@/lib/game-pages';
@@ -32,7 +32,7 @@ async function loadParams(searchParams: SearchParams) {
     sort: first(raw.sort),
     page: first(raw.page),
   });
-  const result = await getGameIndex(params);
+  const result = await getGameIndexCumulative(params);
   return { params, result };
 }
 
