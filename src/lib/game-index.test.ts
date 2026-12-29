@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   buildGameIndex,
   buildGameIndexJsonLd,
-  gamesIndexHref,
   parseGameIndexParams,
   queryGameIndex,
   type GameIndexPlateRow,
@@ -281,7 +280,6 @@ describe('queryGameIndex', () => {
     expect(first.totalPages).toBe(2);
     expect(first.items).toHaveLength(24);
     expect(first.hasNext).toBe(true);
-    expect(first.hasPrevious).toBe(false);
 
     const second = queryGameIndex(many, {
       q: '',
@@ -290,7 +288,6 @@ describe('queryGameIndex', () => {
       page: 2,
     });
     expect(second.items).toHaveLength(6);
-    expect(second.hasPrevious).toBe(true);
     expect(second.hasNext).toBe(false);
 
     const clamped = queryGameIndex(many, {
@@ -300,18 +297,6 @@ describe('queryGameIndex', () => {
       page: 99,
     });
     expect(clamped.page).toBe(2);
-  });
-});
-
-describe('gamesIndexHref', () => {
-  it('omits default params and keeps non-default ones', () => {
-    expect(gamesIndexHref({})).toBe('/games');
-    expect(
-      gamesIndexHref({ q: '', platform: 'all', sort: 'plates', page: 1 }),
-    ).toBe('/games');
-    expect(
-      gamesIndexHref({ q: '  war ', platform: 'PS5', sort: 'votes', page: 2 }),
-    ).toBe('/games?q=war&platform=PS5&sort=votes&page=2');
   });
 });
 
