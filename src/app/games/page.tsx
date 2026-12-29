@@ -1,18 +1,15 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
-import { ArrowLeft, ArrowRight, Gamepad2, SearchX } from 'lucide-react';
+import { Gamepad2, SearchX } from 'lucide-react';
 import {
   buildGameIndexJsonLd,
   getGameIndex,
-  gamesIndexHref,
   parseGameIndexParams,
 } from '@/lib/game-index';
 import { gamePath } from '@/lib/game-pages';
 import { canonicalUrl } from '@/lib/seo';
-import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/shared/empty-state';
 import { JsonLd } from '@/components/shared/json-ld';
-import { GameCard } from '@/components/games/game-card';
+import { GamesBrowser } from '@/components/games/games-browser';
 import { GamesFilters } from '@/components/games/games-filters';
 
 type SearchParams = Promise<{
@@ -131,73 +128,15 @@ export default async function GamesPage({
             ) : null}
           </p>
 
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {result.items.map((game) => (
-              <GameCard key={gamePath(game.ref)} game={game} />
-            ))}
-          </div>
-
-          {result.totalPages > 1 && (
-            <nav
-              aria-label="Games pagination"
-              className="mt-10 flex items-center justify-center gap-3"
-            >
-              {result.hasPrevious ? (
-                <Button asChild variant="outline">
-                  <Link
-                    href={gamesIndexHref({
-                      q: params.q,
-                      platform: params.platform,
-                      sort: params.sort,
-                      page: result.page - 1,
-                    })}
-                    rel="prev"
-                  >
-                    <ArrowLeft className="h-4 w-4" aria-hidden />
-                    Previous
-                  </Link>
-                </Button>
-              ) : (
-                <Button variant="outline" disabled>
-                  <ArrowLeft className="h-4 w-4" aria-hidden />
-                  Previous
-                </Button>
-              )}
-
-              <span className="text-sm text-muted-foreground">
-                Page{' '}
-                <span className="tabular font-semibold text-foreground">
-                  {result.page}
-                </span>{' '}
-                of{' '}
-                <span className="tabular font-semibold text-foreground">
-                  {result.totalPages}
-                </span>
-              </span>
-
-              {result.hasNext ? (
-                <Button asChild variant="outline">
-                  <Link
-                    href={gamesIndexHref({
-                      q: params.q,
-                      platform: params.platform,
-                      sort: params.sort,
-                      page: result.page + 1,
-                    })}
-                    rel="next"
-                  >
-                    Next
-                    <ArrowRight className="h-4 w-4" aria-hidden />
-                  </Link>
-                </Button>
-              ) : (
-                <Button variant="outline" disabled>
-                  Next
-                  <ArrowRight className="h-4 w-4" aria-hidden />
-                </Button>
-              )}
-            </nav>
-          )}
+          <GamesBrowser
+            initialItems={result.items}
+            initialPage={result.page}
+            initialHasNext={result.hasNext}
+            initialTotal={result.total}
+            q={params.q}
+            platform={params.platform}
+            sort={params.sort}
+          />
         </>
       )}
     </section>
