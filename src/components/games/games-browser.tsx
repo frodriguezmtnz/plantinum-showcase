@@ -7,6 +7,12 @@ import { useToast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
 import { GameCard } from '@/components/games/game-card';
 import { gamePath } from '@/lib/game-ref';
+import {
+  appendGamesPage,
+  gamesBrowserServerKey,
+  isStaleGamesRequest,
+  type GamesBrowserState,
+} from '@/lib/games-browser-state';
 import type { GameIndexEntry } from '@/lib/game-index';
 
 interface GamesBrowserProps {
@@ -35,21 +41,30 @@ export function GamesBrowser({
 }: GamesBrowserProps) {
   const { toast } = useToast();
 
-  const [items, setItems] = useState(initialItems);
-  const [page, setPage] = useState(initialPage);
-  const [hasNext, setHasNext] = useState(initialHasNext);
-  const [total, setTotal] = useState(initialTotal);
+  const [pageState, setPageState] = useState<GamesBrowserState>({
+    items: initialItems,
+    page: initialPage,
+    hasNext: initialHasNext,
+    total: initialTotal,
+  });
   const [isLoadingMore, setIsLoadingMore] = useState(false);
 
   // Re-sync when a server navigation lands (filter change, back/forward).
-  const serverKey = `${q}|${platform}|${sort}|${initialPage}`;
+  const serverKey = gamesBrowserServerKey({
+    q,
+    platform,
+    sort,
+    page: initialPage,
+  });
   const [syncedKey, setSyncedKey] = useState(serverKey);
   if (syncedKey !== serverKey) {
     setSyncedKey(serverKey);
-    setItems(initialItems);
-    setPage(initialPage);
-    setHasNext(initialHasNext);
-    setTotal(initialTotal);
+    setPageState({
+      items: initialItems,
+      page: initialPage,
+      hasNext: initialHasNext,
+      total: initialTotal,
+    });
     setIsLoadingMore(false);
   }
 
@@ -61,27 +76,18 @@ export function GamesBrowser({
   }, [serverKey]);
 
   async function handleLoadMore() {
-    if (isLoadingMore || !hasNext) return;
+    if (isLoadingMore || !pageState.hasNext) return;
 
     const requestKey = serverKey;
-    const nextPage = page + 1;
+    const nextPage = pageState.page + 1;
     setIsLoadingMore(true);
     try {
       const result = await getMoreGames({ q, platform, sort, page: nextPage });
-      if (requestKey !== activeKeyRef.current) return;
+      if (isStaleGamesRequest(requestKey, activeKeyRef.current)) return;
 
-      setItems((prev) => {
-        const seen = new Set(prev.map((game) => gamePath(game.ref)));
-        const fresh = result.items.filter(
-          (game) => !seen.has(gamePath(game.ref)),
-        );
-        return [...prev, ...fresh];
-      });
-      setPage(result.page);
-      setHasNext(result.hasNext);
-      setTotal(result.total);
+      setPageState((prev) => appendGamesPage(prev, result));
     } catch {
-      if (requestKey !== activeKeyRef.current) return;
+      if (isStaleGamesRequest(requestKey, activeKeyRef.current)) return;
       toast({
         title: 'Could not load more games',
         description:
@@ -89,20 +95,22 @@ export function GamesBrowser({
         variant: 'destructive',
       });
     } finally {
-      if (requestKey === activeKeyRef.current) setIsLoadingMore(false);
+      if (!isStaleGamesRequest(requestKey, activeKeyRef.current)) {
+        setIsLoadingMore(false);
+      }
     }
   }
 
   return (
     <>
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-        {items.map((game) => (
+        {pageState.items.map((game) => (
           <GameCard key={gamePath(game.ref)} game={game} />
         ))}
       </div>
 
       <div className="mt-10 flex flex-col items-center gap-3" aria-live="polite">
-        {hasNext && (
+        {pageState.hasNext && (
           <Button
             variant="outline"
             size="lg"
@@ -119,14 +127,14 @@ export function GamesBrowser({
         <p className="text-sm text-muted-foreground">
           Showing{' '}
           <span className="tabular font-semibold text-foreground">
-            {items.length.toLocaleString('en-US')}
+            {pageState.items.length.toLocaleString('en-US')}
           </span>{' '}
           of{' '}
           <span className="tabular font-semibold text-foreground">
-            {total.toLocaleString('en-US')}
+            {pageState.total.toLocaleString('en-US')}
           </span>{' '}
           games
-          {hasNext ? null : " — you've reached the end."}
+          {pageState.hasNext ? null : " — you've reached the end."}
         </p>
       </div>
     </>
