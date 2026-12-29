@@ -52,6 +52,7 @@ import {
   getFollowersPage,
   getFollowingPage,
 } from "@/lib/follows";
+import { getGameIndex, parseGameIndexParams } from "@/lib/game-index";
 import { REPORT_REASON_LABELS } from "@/lib/report-labels";
 import { sendModerationNotice } from "@/lib/telegram";
 import {
@@ -1196,6 +1197,28 @@ export async function getMoreFollowingPlatinums(options: {
     currentUserId: userId,
     limit: PLATINUMS_PAGE_SIZE,
   });
+}
+
+/** Appends the next /games page; the client keeps what it already rendered. */
+export async function getMoreGames(options: {
+  q?: string;
+  platform?: string;
+  sort?: string;
+  page?: number;
+}) {
+  const params = parseGameIndexParams({
+    q: options.q,
+    platform: options.platform,
+    sort: options.sort,
+    page: options.page == null ? undefined : String(options.page),
+  });
+  const result = await getGameIndex(params);
+  return {
+    items: result.items,
+    page: result.page,
+    hasNext: result.hasNext,
+    total: result.total,
+  };
 }
 
 export async function getMoreProfilePlatinums(options: {

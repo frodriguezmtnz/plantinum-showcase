@@ -1,7 +1,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { Trophy } from 'lucide-react';
-import { gamePath } from '@/lib/game-pages';
+import { gamePath } from '@/lib/game-ref';
 import type { GameIndexEntry } from '@/lib/game-index';
 
 export function GameCard({ game }: { game: GameIndexEntry }) {
