@@ -40,7 +40,7 @@ export function isPeriodKey(value: string): boolean {
 
 /**
  * Neighbours of a period inside a newest-first list (as returned by
- * `getArchivedPeriods`). Months without a snapshot are skipped on purpose.
+ * `getArchivedPeriods`). Only the periods present in the list are linked.
  */
 export function getArchiveNeighbors(
   periods: string[],

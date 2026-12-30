@@ -10,6 +10,7 @@ import {
   type RecapStats,
 } from '@/lib/recap';
 import { getCurrentPeriod } from '@/lib/period';
+import { ensureSnapshots } from '@/lib/history';
 
 /**
  * Data layer for the public yearly recap. Kept out of `data.ts` so the recap
@@ -285,6 +286,15 @@ export async function getUserRecap(
   now: Date = new Date(),
 ): Promise<RecapData | null> {
   const { start, end } = getYearBounds(year);
+
+  // Closed months are frozen lazily: a recap rendered right after the year
+  // flips must include the last closed month's podium even if nobody has voted
+  // yet and the cron has not run. Best-effort — a read must never fail here.
+  try {
+    await ensureSnapshots(now);
+  } catch (error) {
+    console.warn('[recap-data] could not ensure closed-month snapshots', error);
+  }
 
   const [plateRows, voteRows, podiumRows, activeYearRows] = await Promise.all([
     prisma.platinum.findMany({

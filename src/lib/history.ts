@@ -138,18 +138,64 @@ export async function ensureSnapshots(now: Date = new Date()): Promise<number> {
   return created;
 }
 
+/**
+ * Freeze a single closed period when it has no snapshot yet. The fast path is
+ * one lookup; a missing snapshot is built from the live ledger and inserted
+ * with `skipDuplicates`, so concurrent callers (first vote of the month, the
+ * daily cron, a lazy archive read) never duplicate rows. Current or future
+ * periods are never frozen.
+ */
+export async function ensureSnapshotForPeriod(period: string): Promise<number> {
+  if (period >= getCurrentPeriod()) return 0;
+
+  const existing = await prisma.monthlyResult.findFirst({
+    where: { period },
+    select: { id: true },
+  });
+  if (existing) return 0;
+
+  const rows = await buildPeriodRanking(period);
+  if (rows.length === 0) return 0;
+
+  const result = await prisma.monthlyResult.createMany({
+    data: rows,
+    skipDuplicates: true,
+  });
+  return result.count;
+}
+
 function toArchivedEntry(row: RankingRow): ArchivedEntry {
   return { id: row.platinumId, ...row };
 }
 
-/** Every closed period we hold a frozen snapshot for, newest first. */
-export async function getArchivedPeriods(): Promise<string[]> {
-  const rows = await prisma.monthlyResult.findMany({
-    distinct: ['period'],
-    select: { period: true },
-    orderBy: { period: 'desc' },
-  });
-  return rows.map((row) => row.period);
+/**
+ * Every closed period worth archiving, newest first: frozen snapshots plus
+ * closed months that already have votes even if their snapshot is not written
+ * yet. Right after the calendar flips the archive lists the month that just
+ * closed instead of hiding it until someone votes.
+ */
+export async function getArchivedPeriods(
+  now: Date = new Date(),
+): Promise<string[]> {
+  const current = getCurrentPeriod(now);
+  const [votePeriods, snapshotPeriods] = await Promise.all([
+    prisma.vote.findMany({
+      where: { period: { lt: current } },
+      distinct: ['period'],
+      select: { period: true },
+    }),
+    prisma.monthlyResult.findMany({
+      distinct: ['period'],
+      select: { period: true },
+    }),
+  ]);
+
+  const periods = new Set<string>();
+  for (const row of votePeriods) {
+    if (row.period < current) periods.add(row.period);
+  }
+  for (const row of snapshotPeriods) periods.add(row.period);
+  return [...periods].sort((a, b) => b.localeCompare(a));
 }
 
 /** The frozen standings of a given period, falling back to live votes. */
@@ -157,6 +203,11 @@ export async function getArchivedRanking(
   period: string,
   limit = 12,
 ): Promise<ClosedRanking> {
+  // Lazy self-heal: a closed month read for the first time gets frozen now,
+  // so history cannot be rewritten by later un-votes even if the cron and the
+  // first vote of the new month never ran.
+  await ensureSnapshotForPeriod(period);
+
   const frozen = await prisma.monthlyResult.findMany({
     where: { period },
     orderBy: { rank: 'asc' },
