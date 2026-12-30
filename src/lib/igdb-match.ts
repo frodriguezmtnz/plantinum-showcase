@@ -5,10 +5,12 @@ import { normalizeGameName } from '@/lib/rawg-match';
  *
  * 1. Prefer a literal match ignoring only case, accents and punctuation, so
  *    editions stay distinct (Ghost of Tsushima vs Director's Cut).
- * 2. Fall back to the edition-insensitive normalisation used by the RAWG
- *    backfill (e.g. "Bloodborne" vs "Bloodborne: Game of the Year Edition").
- * 3. If several IGDB base entries share the name, keep the ones available on
- *    the plate's PlayStation platform (Hades 1995 PC vs Hades 2020 PS4/PS5).
+ * 2. Keep only candidates available on the plate's PlayStation platform
+ *    (Hades 1995 PC vs Hades 2020 PS4/PS5).
+ * 3. If no literal match exists on that platform, fall back to the
+ *    edition-insensitive normalisation used by the RAWG backfill (e.g. a PS4
+ *    plate titled "Uncharted 2: Among Thieves" links to "Uncharted 2: Among
+ *    Thieves Remastered" because the literal IGDB entry is the PS3 original).
  * 4. Last resort for same-name re-releases: the earliest release date wins
  *    (Grand Theft Auto V 2013 vs its 2022 re-release).
  * Anything still ambiguous is left untouched for a human.
@@ -42,6 +44,23 @@ function normalizeStrict(value: string): string {
     .trim();
 }
 
+function filterByPlatePlatforms<T extends IgdbMatchCandidate>(
+  candidates: T[],
+  platePlatforms: string[],
+): T[] {
+  if (platePlatforms.length === 0) return candidates;
+  const wanted = new Set(
+    platePlatforms.map((platform) => PS_PLATFORM_NAMES[platform] ?? platform),
+  );
+  const hasPlatformData = candidates.some(
+    (game) => (game.platforms?.length ?? 0) > 0,
+  );
+  if (!hasPlatformData) return candidates;
+  return candidates.filter((game) =>
+    (game.platforms ?? []).some((name) => wanted.has(name)),
+  );
+}
+
 export function pickIgdbMatch<T extends IgdbMatchCandidate>(
   gameName: string,
   results: T[],
@@ -51,30 +70,19 @@ export function pickIgdbMatch<T extends IgdbMatchCandidate>(
   const looseTarget = normalizeGameName(gameName);
   if (!strictTarget) return { match: null, exactCount: 0 };
 
-  let candidates = results.filter(
-    (game) => normalizeStrict(game.name) === strictTarget,
+  let candidates = filterByPlatePlatforms(
+    results.filter((game) => normalizeStrict(game.name) === strictTarget),
+    platePlatforms,
   );
   if (candidates.length === 0 && looseTarget) {
-    candidates = results.filter(
-      (game) => normalizeGameName(game.name) === looseTarget,
+    candidates = filterByPlatePlatforms(
+      results.filter(
+        (game) => normalizeGameName(game.name) === looseTarget,
+      ),
+      platePlatforms,
     );
   }
   if (candidates.length === 0) return { match: null, exactCount: 0 };
-
-  if (platePlatforms.length > 0) {
-    const wanted = new Set(
-      platePlatforms.map((platform) => PS_PLATFORM_NAMES[platform] ?? platform),
-    );
-    const hasPlatformData = candidates.some(
-      (game) => (game.platforms?.length ?? 0) > 0,
-    );
-    if (hasPlatformData) {
-      candidates = candidates.filter((game) =>
-        (game.platforms ?? []).some((name) => wanted.has(name)),
-      );
-      if (candidates.length === 0) return { match: null, exactCount: 0 };
-    }
-  }
 
   if (candidates.length > 1) {
     const dated = candidates.map((game) => ({
