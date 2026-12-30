@@ -49,7 +49,7 @@ async function legacyGameRedirect(request: NextRequest): Promise<Response | null
   }
 }
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const redirect = await legacyGameRedirect(request);
   if (redirect) return redirect;
 

@@ -82,7 +82,7 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  // The per-request CSP nonce issued by src/middleware.ts: next-themes uses
+  // The per-request CSP nonce issued by src/proxy.ts: next-themes uses
   // it on its anti-FOUC inline script so the production CSP (which no longer
   // allows inline scripts) keeps executing it.
   const nonce = (await headers()).get('x-nonce') ?? undefined;

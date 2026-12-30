@@ -4,7 +4,7 @@ import {withSentryConfig} from '@sentry/nextjs/config';
 // React/Turbopack rely on eval() for dev-only debugging features (stack
 // reconstruction, HMR). Production never uses it.
 //
-// The Content-Security-Policy is issued by src/middleware.ts (nonce-based in
+// The Content-Security-Policy is issued by src/proxy.ts (nonce-based in
 // production) — do not add a static CSP here again: browsers enforce every
 // CSP header they receive, and a static copy would still allow inline
 // scripts.

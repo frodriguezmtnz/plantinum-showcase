@@ -1,7 +1,8 @@
 import * as Sentry from '@sentry/nextjs';
 
-// Edge runtime (middleware) does not load sentry.server.config.ts, so it needs
-// its own init with the same privacy-safe, errors-only settings.
+// Edge runtime routes do not load sentry.server.config.ts, so they need their
+// own init with the same privacy-safe, errors-only settings. The proxy runs on
+// Node.js (Next 16), so it uses sentry.server.config.ts instead.
 const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
 
 Sentry.init({
