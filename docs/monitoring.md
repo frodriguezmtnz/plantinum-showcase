@@ -16,11 +16,11 @@ Logs: solo captura de errores, con la mínima recogida de datos posible.
 | --- | --- | --- |
 | SDK cliente | `src/instrumentation-client.ts` | `Sentry.init` con `enabled: Boolean(dsn)` y `onRouterTransitionStart` |
 | SDK servidor (Node.js) | `src/sentry.server.config.ts` | Se carga desde `register()` en `src/instrumentation.ts` |
-| SDK Edge (middleware) | `src/sentry.edge.config.ts` | Se carga desde `register()` cuando `NEXT_RUNTIME === 'edge'` |
+| SDK Edge | `src/sentry.edge.config.ts` | Se carga desde `register()` cuando `NEXT_RUNTIME === 'edge'` (el proxy ya no es Edge: corre en Node.js) |
 | Hook de peticiones | `src/instrumentation.ts` | Conserva el polling de Telegram (`TELEGRAM_POLLING=true`) y exporta `onRequestError` |
 | Error boundaries React | `src/app/error.tsx`, `src/app/global-error.tsx` | `Sentry.captureException(error)` en `useEffect` |
 | Build / source maps | `next.config.ts` | `withSentryConfig`; sin `SENTRY_AUTH_TOKEN` no sube ni inyecta source maps |
-| CSP | `src/middleware.ts` | `connect-src` incluye `https://*.ingest.de.sentry.io` (ingest EU) |
+| CSP | `src/proxy.ts` | `connect-src` incluye `https://*.ingest.de.sentry.io` (ingest EU) |
 | Health check | `src/app/api/health/route.ts` + `src/lib/health.ts` | `SELECT 1` con timeout de ~3 s; 200/503 y `Cache-Control: no-store` |
 
 Privacidad: en `@sentry/nextjs` v11 el antiguo `sendDefaultPii: false` se
@@ -38,9 +38,9 @@ escribir el DSN en el repo).
    servidores europeos; buena práctica GDPR para usuarios en España/UE).
 2. En el proyecto, copiar el **DSN**. Un DSN de la región EU tiene esta forma:
    `https://<key>@o<orgId>.ingest.de.sentry.io/<projectId>`.
-   La CSP del middleware ya permite `https://*.ingest.de.sentry.io`; si se
+   La CSP del proxy ya permite `https://*.ingest.de.sentry.io`; si se
    creara por error en US (`*.ingest.sentry.io`) habría que cambiarla en
-   `src/middleware.ts`.
+   `src/proxy.ts`.
 3. Anotar el **org slug** y el **project slug** (aparecen en la URL del
    proyecto y en *Settings → General Settings*).
 4. Crear un **auth token** de organización en
@@ -98,7 +98,7 @@ El endpoint público `GET /api/health`:
 - Responde `503` con `{ "ok": false }` (sin detalles internos del error)
   cuando la BD falla o agota el timeout.
 - Envía `Cache-Control: no-store`, es `force-dynamic` y no requiere auth.
-- Queda fuera del matcher de CSP del middleware (está bajo `api/`).
+- Queda fuera del matcher de CSP del proxy (está bajo `api/`).
 
 Configurar un monitor externo gratuito (Better Stack / UptimeRobot u
 equivalente) en la cuenta del dueño:
