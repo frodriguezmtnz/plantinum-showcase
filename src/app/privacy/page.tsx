@@ -12,7 +12,7 @@ export default function PrivacyPage() {
     <div className="container max-w-3xl py-8 md:py-12">
       <div className="mx-auto">
         <h1 className="text-4xl font-bold font-headline mb-8">Privacy Policy</h1>
-        <p className="text-lg text-muted-foreground">Last updated: December 25, 2026</p>
+        <p className="text-lg text-muted-foreground">Last updated: December 30, 2026</p>
 
         <p className="italic text-muted-foreground mt-4">
           Platinum Showcase is an independent, fan-made project and is not affiliated with, endorsed by, or
@@ -75,11 +75,8 @@ export default function PrivacyPage() {
 
         <h2 className="text-2xl font-bold font-headline mt-12 mb-4">4. Cookies and analytics</h2>
         <p>
-          The Service does not use tracking cookies. We measure aggregated, anonymous statistics with{' '}
-          <a className="underline" href="https://umami.is" target="_blank" rel="noopener noreferrer">
-            Umami
-          </a>
-          , a cookieless analytics tool that does not use cookies, does not collect personal data and does not
+          The Service does not use tracking cookies. We measure aggregated, anonymous statistics with a
+          privacy-friendly analytics tool that does not use cookies, does not collect personal data and does not
           track you across websites. This is why no cookie consent banner is required.
         </p>
 
@@ -90,21 +87,19 @@ export default function PrivacyPage() {
           operational recovery.
         </p>
 
-        <h2 className="text-2xl font-bold font-headline mt-12 mb-4">6. Processors</h2>
+        <h2 className="text-2xl font-bold font-headline mt-12 mb-4">
+          6. Service providers and international transfers
+        </h2>
         <p>
-          We rely on the following providers to operate the Service, all bound by data processing agreements and
-          with appropriate safeguards for international transfers:
+          We use reputable third-party service providers to operate the Service, for instance for hosting and
+          infrastructure, email delivery, security, and analytics. They act as our data processors under data
+          processing agreements and only process personal data on our instructions.
         </p>
-        <ul className="list-disc pl-5 space-y-2">
-          <li>Vercel (hosting)</li>
-          <li>Neon (PostgreSQL database)</li>
-          <li>Backblaze B2 (image storage)</li>
-          <li>Upstash (Redis, rate limiting)</li>
-          <li>Resend (transactional email)</li>
-          <li>Google (sign-in with Google)</li>
-          <li>Umami (analytics)</li>
-          <li>Sentry (error monitoring, EU region)</li>
-        </ul>
+        <p>
+          Some of these providers may process data outside the European Economic Area. Where that happens, we
+          rely on appropriate safeguards such as the European Commission&apos;s Standard Contractual Clauses or an
+          adequacy decision.
+        </p>
 
         <h2 className="text-2xl font-bold font-headline mt-12 mb-4">7. Your rights</h2>
         <p>You have the right to:</p>
