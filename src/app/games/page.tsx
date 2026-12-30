@@ -111,33 +111,15 @@ export default async function GamesPage({
           />
         )
       ) : (
-        <>
-          <p className="mb-6 text-sm text-muted-foreground" aria-live="polite">
-            <span className="tabular font-semibold text-foreground">
-              {result.total.toLocaleString('en-US')}
-            </span>{' '}
-            game{result.total === 1 ? '' : 's'}
-            {params.q ? (
-              <>
-                {' '}
-                matching{' '}
-                <span className="font-semibold text-foreground">
-                  “{params.q}”
-                </span>
-              </>
-            ) : null}
-          </p>
-
-          <GamesBrowser
-            initialItems={result.items}
-            initialPage={result.page}
-            initialHasNext={result.hasNext}
-            initialTotal={result.total}
-            q={params.q}
-            platform={params.platform}
-            sort={params.sort}
-          />
-        </>
+        <GamesBrowser
+          initialItems={result.items}
+          initialPage={result.page}
+          initialHasNext={result.hasNext}
+          initialTotal={result.total}
+          q={params.q}
+          platform={params.platform}
+          sort={params.sort}
+        />
       )}
     </section>
   );

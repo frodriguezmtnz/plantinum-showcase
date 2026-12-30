@@ -49,8 +49,12 @@ export function GamesBrowser({
     total: initialTotal,
   });
   const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const statusRef = useRef<HTMLParagraphElement>(null);
+  const shouldFocusEndRef = useRef(false);
 
   // Re-sync when a server navigation lands (filter change, back/forward).
+  const filterKey = `${q}|${platform}|${sort}`;
   const serverKey = gamesBrowserServerKey({
     q,
     platform,
@@ -76,6 +80,32 @@ export function GamesBrowser({
     activeKeyRef.current = serverKey;
   }, [serverKey]);
 
+  // If a filter change resets the list while the visitor is scrolled past the
+  // grid, bring the new results back into view (filters are already at the top
+  // in the common case, so usually this is a no-op).
+  const previousFilterKeyRef = useRef(filterKey);
+  useEffect(() => {
+    if (previousFilterKeyRef.current === filterKey) return;
+    previousFilterKeyRef.current = filterKey;
+    const grid = gridRef.current;
+    if (!grid || grid.getBoundingClientRect().top >= 0) return;
+    const reducedMotion = window.matchMedia(
+      '(prefers-reduced-motion: reduce)',
+    ).matches;
+    grid.scrollIntoView({
+      behavior: reducedMotion ? 'auto' : 'smooth',
+      block: 'start',
+    });
+  }, [filterKey]);
+
+  // When the last page lands the Load more button unmounts while focused;
+  // move focus to the end-of-list status so keyboard users do not lose it.
+  useEffect(() => {
+    if (pageState.hasNext || !shouldFocusEndRef.current) return;
+    shouldFocusEndRef.current = false;
+    statusRef.current?.focus({ preventScroll: true });
+  }, [pageState.hasNext]);
+
   async function handleLoadMore() {
     if (isLoadingMore || !pageState.hasNext) return;
 
@@ -86,6 +116,7 @@ export function GamesBrowser({
       const result = await getMoreGames({ q, platform, sort, page: nextPage });
       if (isStaleGamesRequest(requestKey, activeKeyRef.current)) return;
 
+      if (!result.hasNext) shouldFocusEndRef.current = true;
       setPageState((prev) => appendGamesPage(prev, result));
       window.history.replaceState(
         window.history.state,
@@ -113,13 +144,16 @@ export function GamesBrowser({
 
   return (
     <>
-      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+      <div
+        ref={gridRef}
+        className="grid scroll-mt-24 grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3"
+      >
         {pageState.items.map((game) => (
           <GameCard key={gamePath(game.ref)} game={game} />
         ))}
       </div>
 
-      <div className="mt-10 flex flex-col items-center gap-3" aria-live="polite">
+      <div className="mt-10 flex flex-col items-center gap-3">
         {pageState.hasNext && (
           <Button
             variant="outline"
@@ -134,7 +168,13 @@ export function GamesBrowser({
             {isLoadingMore ? 'Loading...' : 'Load more games'}
           </Button>
         )}
-        <p className="text-sm text-muted-foreground">
+        <p
+          ref={statusRef}
+          role="status"
+          aria-live="polite"
+          tabIndex={-1}
+          className="text-sm text-muted-foreground focus:outline-none"
+        >
           Showing{' '}
           <span className="tabular font-semibold text-foreground">
             {pageState.items.length.toLocaleString('en-US')}
@@ -143,7 +183,7 @@ export function GamesBrowser({
           <span className="tabular font-semibold text-foreground">
             {pageState.total.toLocaleString('en-US')}
           </span>{' '}
-          games
+          {pageState.total === 1 ? 'game' : 'games'}
           {pageState.hasNext ? null : " — you've reached the end."}
         </p>
       </div>
