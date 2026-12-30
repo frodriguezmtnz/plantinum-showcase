@@ -13,6 +13,7 @@ import { EmptyState } from '@/components/shared/empty-state';
 import { MarkAllReadButton } from '@/components/shared/mark-all-read-button';
 import { ClearReadNotificationsButton } from '@/components/shared/clear-read-notifications-button';
 import { NotificationList } from '@/components/shared/notification-list';
+import { PushPrompt } from '@/components/shared/push-prompt';
 import { cn } from '@/lib/utils';
 
 export const metadata = {
@@ -116,6 +117,8 @@ export default async function NotificationsPage({
           );
         })}
       </nav>
+
+      <PushPrompt />
 
       {notifications.length === 0 ? (
         <EmptyState

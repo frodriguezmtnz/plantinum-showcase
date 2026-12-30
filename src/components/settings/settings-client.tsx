@@ -43,6 +43,8 @@ import { PasswordRules } from '@/components/shared/password-rules';
 import { ProfileCompletion } from '@/components/shared/profile-completion';
 import { ResendVerificationButton } from '@/components/settings/resend-verification-button';
 import { TwoFactorSettings } from '@/components/settings/two-factor-settings';
+import { PushSettings } from '@/components/settings/push-settings';
+import { InstallAppRow } from '@/components/shared/install-app-button';
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -117,6 +119,7 @@ const SETTINGS_SECTIONS = [
   { id: 'account', label: 'Account' },
   { id: 'security', label: 'Security' },
   { id: 'notifications', label: 'Notifications' },
+  { id: 'app', label: 'App' },
   { id: 'plan', label: 'Plan' },
   { id: 'danger', label: 'Danger zone' },
 ] as const;
@@ -1203,6 +1206,18 @@ export function SettingsClient({ user }: { user: SettingsUser }) {
               aria-label="Notify me about new platinums from hunters I follow"
             />
           </div>
+
+          <div className="h-px bg-border" />
+
+          <PushSettings />
+        </Section>
+
+        <Section
+          id="app"
+          title="App"
+          description="Install Platinum Showcase on your device."
+        >
+          <InstallAppRow />
         </Section>
 
         <Section

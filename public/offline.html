@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#101923" />
+    <title>You're offline | Platinum Showcase</title>
+    <!-- Static fallback served by the service worker: inline styles only, no
+         inline scripts (the site's CSP forbids them). -->
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #ffffff;
+        --fg: #192838;
+        --muted: #5a6d83;
+        --card: #f5f8fc;
+        --border: #d5e1ee;
+        --accent: #e0008e;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #101923;
+          --fg: #e8f0f8;
+          --muted: #9fb2c9;
+          --card: #182334;
+          --border: #2a3a50;
+        }
+      }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; margin: 0; }
+      body {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 1.5rem;
+        background: var(--bg);
+        color: var(--fg);
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        text-align: center;
+      }
+      main {
+        max-width: 22rem;
+        width: 100%;
+        padding: 2rem 1.5rem;
+        border: 1px solid var(--border);
+        border-radius: 1.25rem;
+        background: var(--card);
+      }
+      img { width: 64px; height: 64px; border-radius: 16px; }
+      h1 { margin: 1rem 0 0.5rem; font-size: 1.35rem; letter-spacing: -0.01em; }
+      p { margin: 0 0 1.5rem; line-height: 1.5; color: var(--muted); font-size: 0.95rem; }
+      a {
+        display: inline-block;
+        padding: 0.7rem 1.25rem;
+        border-radius: 999px;
+        background: var(--fg);
+        color: var(--bg);
+        font-weight: 600;
+        font-size: 0.95rem;
+        text-decoration: none;
+      }
+      a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/icons/icon-192.png" alt="" width="64" height="64" />
+      <h1>You're offline</h1>
+      <p>
+        Platinum Showcase needs a connection to load fresh platinums, votes and
+        leaderboards. Check your network and try again.
+      </p>
+      <a href="/">Try again</a>
+    </main>
+  </body>
+</html>

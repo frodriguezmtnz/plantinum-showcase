@@ -55,6 +55,12 @@ export default function PrivacyPage() {
             <strong>Technical data</strong>: your IP address and basic request data, used for security,
             rate limiting and to keep the Service available.
           </li>
+          <li>
+            <strong>Push notification data</strong> (only if you enable browser push): the endpoint and
+            encryption keys your browser generates for this device. We store them to deliver notifications
+            through your browser&apos;s push service (such as Google, Mozilla or Apple) and delete them when
+            you turn push off on that device or delete your account.
+          </li>
         </ul>
 
         <h2 className="text-2xl font-bold font-headline mt-12 mb-4">3. Purposes and legal bases</h2>

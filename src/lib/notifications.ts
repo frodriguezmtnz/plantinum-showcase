@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma';
+import { scheduleFollowersPush, scheduleNoticePush } from '@/lib/push-schedule';
 import {
   NOTIFICATION_PAGE_SIZE,
   QUEUE_KINDS,
@@ -47,6 +48,9 @@ export async function notifyUser(input: NotifyInput): Promise<void> {
         linkUrl: input.linkUrl ?? null,
       },
     });
+    // Owner-facing kinds also reach the user's registered browsers (no-op
+    // when Web Push is not configured).
+    scheduleNoticePush(input.userId, input);
   } catch (error) {
     console.warn('[notifications] could not store notice', error);
   }
@@ -274,6 +278,9 @@ export async function notifyFollowersAboutPublishedPlate(
           linkUrl: profileUrl,
         })),
       });
+      // Same batched wording as the in-app notice; browsers collapse repeats
+      // for the same profile through the payload tag.
+      scheduleFollowersPush(chunk, { title, body, linkUrl: profileUrl });
     }
   } catch (error) {
     console.warn('[notifications] could not notify followers', error);

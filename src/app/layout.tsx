@@ -7,6 +7,7 @@ import { Header } from '@/components/layout/header';
 import { Footer } from '@/components/layout/footer';
 import { SiteChrome } from '@/components/layout/site-chrome';
 import { JsonLd } from '@/components/shared/json-ld';
+import { ServiceWorkerRegistrar } from '@/components/shared/service-worker-registrar';
 import { SessionRefresh } from '@/components/shared/session-refresh';
 import { cn } from '@/lib/utils';
 import { getSiteUrl } from '@/lib/site';
@@ -106,6 +107,7 @@ export default async function RootLayout({
         <JsonLd data={websiteJsonLd} />
         <SessionProvider>
           <SessionRefresh />
+          <ServiceWorkerRegistrar />
           <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange nonce={nonce}>
             <div className="sky-field" aria-hidden />
             <SiteChrome header={<Header />} footer={<Footer />}>
