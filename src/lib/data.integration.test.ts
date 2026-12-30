@@ -35,6 +35,7 @@ describe.skipIf(!url)('data.ts — Postgres integration', () => {
   // always behind the current Madrid month, so it is a closed race.
   const closedPeriod = '2020-01';
   const archivePeriod = '2020-02';
+  const lazyPeriod = '2020-03';
 
   const platinum = (
     id: string,
@@ -114,7 +115,7 @@ describe.skipIf(!url)('data.ts — Postgres integration', () => {
     // Snapshots have no FK, so the frozen rows for the test period are cleared
     // explicitly — this runs only against the dedicated test database.
     await prisma.monthlyResult.deleteMany({
-      where: { period: { in: [closedPeriod, archivePeriod] } },
+      where: { period: { in: [closedPeriod, archivePeriod, lazyPeriod, period] } },
     });
     await prisma.platinum.deleteMany({ where: { id: { in: Object.values(p) } } });
     await prisma.user.deleteMany({ where: { id: { in: Object.values(u) } } });
@@ -356,6 +357,9 @@ describe.skipIf(!url)('data.ts — Postgres integration', () => {
   });
 
   it('freezes closed months idempotently', async () => {
+    // Drop the snapshot the previous read self-healed so ensureSnapshots has
+    // real work to do.
+    await prisma.monthlyResult.deleteMany({ where: { period: closedPeriod } });
     const created = await history.ensureSnapshots();
     expect(created).toBeGreaterThanOrEqual(3);
     expect(await history.ensureSnapshots()).toBe(0);
@@ -366,6 +370,44 @@ describe.skipIf(!url)('data.ts — Postgres integration', () => {
     const latest = await history.getLatestClosedRanking(5);
     expect(latest?.period).toBe(closedPeriod);
     expect(latest?.entries[0]?.id).toBe(p.c);
+  });
+
+  it('self-heals a closed month with votes on the first archive read', async () => {
+    // Seeded here (not in beforeAll) so earlier ensureSnapshots() calls never
+    // freeze it before this test.
+    await prisma.vote.create({
+      data: { userId: u.alice, platinumId: p.a, period: lazyPeriod },
+    });
+    expect(await prisma.monthlyResult.count({ where: { period: lazyPeriod } })).toBe(0);
+
+    const periods = await history.getArchivedPeriods();
+    expect(periods).toContain(lazyPeriod);
+    expect([...periods].sort().reverse()).toEqual(periods);
+
+    const ranking = await history.getArchivedRanking(lazyPeriod, 5);
+    expect(ranking.entries.map((entry) => entry.id)).toEqual([p.a]);
+
+    const rows = await prisma.monthlyResult.findMany({ where: { period: lazyPeriod } });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.votes).toBe(1);
+
+    // Idempotent: an existing snapshot is never rebuilt.
+    expect(await history.ensureSnapshotForPeriod(lazyPeriod)).toBe(0);
+    expect(await prisma.monthlyResult.count({ where: { period: lazyPeriod } })).toBe(1);
+  });
+
+  it('never freezes the open current period', async () => {
+    expect(await history.ensureSnapshotForPeriod(period)).toBe(0);
+    expect(await prisma.monthlyResult.count({ where: { period } })).toBe(0);
+  });
+
+  it('freezes the month that just closed with no votes in the new month', async () => {
+    await prisma.monthlyResult.deleteMany({ where: { period: closedPeriod } });
+    const created = await history.ensureSnapshots(new Date('2027-01-01T00:05:00.000Z'));
+    expect(created).toBeGreaterThanOrEqual(3);
+
+    const frozen = await prisma.monthlyResult.findMany({ where: { period: closedPeriod } });
+    expect(frozen).toHaveLength(3);
   });
 
   it('lists frozen periods newest first and keeps ranks when a plate is gone', async () => {

@@ -23,7 +23,9 @@ describe.skipIf(!url)('recap-data.ts — Postgres integration', () => {
     bob: `it-recap-${stamp}-bob`,
     carol: `it-recap-${stamp}-carol`,
     dave: `it-recap-${stamp}-dave`,
+    erin: `it-recap-${stamp}-erin`,
   };
+  const erinUsername = `it_recap_erin_${stamp}`;
   const aliceUsername = `it_recap_alice_${stamp}`;
   const oldAliceUsername = `it_recap_old_${stamp}`;
   const bobUsername = `it_recap_bob_${stamp}`;
@@ -43,6 +45,7 @@ describe.skipIf(!url)('recap-data.ts — Postgres integration', () => {
     bob: `it-recap-${stamp}-plate-bob`,
     ancient: `it-recap-${stamp}-plate-ancient`,
     dave: `it-recap-${stamp}-plate-dave`,
+    erin: `it-recap-${stamp}-plate-erin`,
   };
 
   const snapshotPeriods = [
@@ -51,7 +54,14 @@ describe.skipIf(!url)('recap-data.ts — Postgres integration', () => {
     `${testYear}-09`,
     `${testYear}-10`,
     `${prevYear}-12`,
+    // Vote periods already frozen (by someone else) so the lazy self-heal in
+    // getUserRecap does not invent extra podiums for the fixture users.
+    `${testYear}-01`,
+    `${testYear}-05`,
+    `${prevYear}-11`,
   ];
+  const selfHealYear = 2019;
+  const selfHealPeriod = `${selfHealYear}-06`;
 
   const plate = (
     id: string,
@@ -128,6 +138,11 @@ describe.skipIf(!url)('recap-data.ts — Postgres integration', () => {
           id: u.dave,
           email: `it-recap-dave-${stamp}@test.local`,
         },
+        {
+          id: u.erin,
+          email: `it-recap-erin-${stamp}@test.local`,
+          username: erinUsername,
+        },
       ],
     });
 
@@ -185,6 +200,8 @@ describe.skipIf(!url)('recap-data.ts — Postgres integration', () => {
         plate(p.ancient, u.alice, 'Recap Ancient Plate', 'PS3', `${ancientYear}-05-01T10:00:00Z`),
         // Published plate from a user without username: sitemap excludes it.
         plate(p.dave, u.dave, 'Recap Dave Plate', 'PS5', `${testYear}-05-02T10:00:00Z`),
+        // Closed year with votes but no snapshot: pinned by the lazy self-heal.
+        plate(p.erin, u.erin, 'Recap Erin Plate', 'PS5', `${selfHealYear}-03-01T10:00:00Z`),
       ],
     });
 
@@ -198,6 +215,8 @@ describe.skipIf(!url)('recap-data.ts — Postgres integration', () => {
         { userId: u.carol, platinumId: p.hidden, period: `${testYear}-06` },
         // Older period on a published plate: counts only in prevYear.
         { userId: u.bob, platinumId: p.prev, period: `${prevYear}-11` },
+        // Unsnapshotted vote in a closed year (self-heal test).
+        { userId: u.bob, platinumId: p.erin, period: selfHealPeriod },
       ],
     });
 
@@ -248,23 +267,28 @@ describe.skipIf(!url)('recap-data.ts — Postgres integration', () => {
           6,
           p.prev,
         ),
+        // Vote periods of the fixture already frozen by someone else: the lazy
+        // self-heal sees them and never derives extra podiums from the votes.
+        snapshot(`${testYear}-01`, 1, otherUsername, 'Other Jan Podium', 1, null),
+        snapshot(`${testYear}-05`, 1, otherUsername, 'Other May Podium', 1, null),
+        snapshot(`${prevYear}-11`, 1, otherUsername, 'Other Nov Podium', 1, null),
       ],
     });
   });
 
   afterAll(async () => {
     await prisma.monthlyResult.deleteMany({
-      where: { period: { in: snapshotPeriods } },
+      where: { period: { in: [...snapshotPeriods, selfHealPeriod] } },
     });
     await prisma.usernameHistory.deleteMany({ where: { userId: u.alice } });
     await prisma.vote.deleteMany({
       where: { platinumId: { in: Object.values(p) } },
     });
     await prisma.platinum.deleteMany({
-      where: { userId: { in: [u.alice, u.bob, u.carol] } },
+      where: { userId: { in: [u.alice, u.bob, u.carol, u.erin] } },
     });
     await prisma.user.deleteMany({
-      where: { id: { in: [u.alice, u.bob, u.carol, u.dave] } },
+      where: { id: { in: [u.alice, u.bob, u.carol, u.dave, u.erin] } },
     });
     await prisma.$disconnect();
   });
@@ -274,6 +298,31 @@ describe.skipIf(!url)('recap-data.ts — Postgres integration', () => {
     expect(years).toEqual([nextYear, testYear, prevYear]);
     // A year with only hidden plates is not active.
     expect(years).not.toContain(hiddenOnlyYear);
+  });
+
+  it('self-heals a closed year podium on the first recap read', async () => {
+    expect(
+      await prisma.monthlyResult.count({ where: { period: selfHealPeriod } }),
+    ).toBe(0);
+
+    const recap = await recapData.getUserRecap(
+      { id: u.erin, username: erinUsername },
+      selfHealYear,
+    );
+    expect(recap).not.toBeNull();
+    expect(recap?.podiums).toEqual([
+      {
+        period: selfHealPeriod,
+        rank: 1,
+        gameName: 'Recap Erin Plate',
+        votes: 1,
+        platinumId: p.erin,
+      },
+    ]);
+    expect(recap?.votesReceived).toBe(1);
+    expect(
+      await prisma.monthlyResult.count({ where: { period: selfHealPeriod } }),
+    ).toBe(1);
   });
 
   it('computes the year recap from published plates and Vote.period rows', async () => {
