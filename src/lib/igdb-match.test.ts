@@ -73,6 +73,32 @@ describe('pickIgdbMatch', () => {
     ).toEqual({ match: null, exactCount: 2 });
   });
 
+  it('falls back to a remastered edition on the plate platform when the literal entry is elsewhere', () => {
+    const ps3Original = {
+      ...game(50, 'Uncharted 2: Among Thieves'),
+      platforms: ['PlayStation 3'],
+    };
+    const ps4Remaster = {
+      ...game(51, 'Uncharted 2: Among Thieves Remastered'),
+      platforms: ['PlayStation 4'],
+    };
+    expect(
+      pickIgdbMatch('Uncharted 2: Among Thieves', [ps3Original, ps4Remaster], ['PS4']),
+    ).toEqual({ match: ps4Remaster, exactCount: 1 });
+    // The literal entry still wins when it exists on the plate platform.
+    const ps4Original = {
+      ...game(52, 'Uncharted 2: Among Thieves'),
+      platforms: ['PlayStation 4'],
+    };
+    expect(
+      pickIgdbMatch('Uncharted 2: Among Thieves', [ps4Remaster, ps4Original], ['PS4']),
+    ).toEqual({ match: ps4Original, exactCount: 1 });
+    // Without platform info there is no silent jump to another edition.
+    expect(
+      pickIgdbMatch('Uncharted 2: Among Thieves', [ps3Original, ps4Remaster]),
+    ).toEqual({ match: ps3Original, exactCount: 1 });
+  });
+
   it('returns no match when nothing normalises to the title', () => {
     expect(
       pickIgdbMatch('Grand Theft Auto V', [game(10, 'Grand Theft Auto V Enhanced')]),
