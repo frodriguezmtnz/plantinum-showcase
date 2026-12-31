@@ -1,9 +1,11 @@
 import { Skeleton } from '@/components/ui/skeleton';
 import { PlatinumCardSkeleton } from '@/components/shared/platinum-card-skeleton';
+import { LoadingMark } from '@/components/shared/loading-mark';
 
 export default function UserProfileLoading() {
   return (
     <div className="container py-8 md:py-12">
+      <LoadingMark className="mb-6" />
       <div className="flex flex-col items-center text-center mb-12">
         <Skeleton className="w-24 h-24 rounded-full mb-4" />
         <Skeleton className="h-8 w-48 mb-2" />

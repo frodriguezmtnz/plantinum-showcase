@@ -1,11 +1,13 @@
 import { Skeleton } from '@/components/ui/skeleton';
 import { PlatinumCardSkeleton } from '@/components/shared/platinum-card-skeleton';
 import { Card } from '@/components/ui/card';
+import { LoadingMark } from '@/components/shared/loading-mark';
 
 export default function ExploreLoading() {
   return (
     <section className="container py-8 md:py-12">
       <div className="text-center mb-8">
+        <LoadingMark className="mb-5" />
         <Skeleton className="h-10 w-1/3 mx-auto" />
         <Skeleton className="h-5 w-2/3 mx-auto mt-3" />
       </div>

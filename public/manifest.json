@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Platinum Showcase",
-  "short_name": "PlatShowcase",
+  "name": "MyPlatinumShowcase",
+  "short_name": "MyPlatinumShowcase",
   "description": "Showcase your PlayStation platinum trophies and climb the leaderboards.",
   "start_url": "/",
   "scope": "/",

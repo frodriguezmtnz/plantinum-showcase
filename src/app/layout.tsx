@@ -10,6 +10,7 @@ import { JsonLd } from '@/components/shared/json-ld';
 import { ServiceWorkerRegistrar } from '@/components/shared/service-worker-registrar';
 import { AppBadgeSync } from '@/components/shared/app-badge-sync';
 import { OfflineIndicator } from '@/components/shared/offline-indicator';
+import { AppBootOverlay } from '@/components/shared/app-boot-overlay';
 import { SessionRefresh } from '@/components/shared/session-refresh';
 import { cn } from '@/lib/utils';
 import { getSiteUrl } from '@/lib/site';
@@ -18,6 +19,9 @@ import { ThemeProvider } from 'next-themes';
 import { Mulish } from 'next/font/google';
 
 const APP_NAME = "Platinum Showcase";
+// Installed-app label (manifest short_name + iOS home-screen title). The web
+// SEO titles keep using APP_NAME.
+const APP_PWA_NAME = "MyPlatinumShowcase";
 const APP_DESCRIPTION = "Showcase your PlayStation platinum trophies and climb the leaderboards.";
 
 const websiteJsonLd = {
@@ -54,7 +58,7 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: APP_NAME,
+    title: APP_PWA_NAME,
   },
   formatDetection: {
     telephone: false,
@@ -107,6 +111,7 @@ export default async function RootLayout({
         "min-h-screen font-body antialiased",
       )}>
         <JsonLd data={websiteJsonLd} />
+        <AppBootOverlay />
         <SessionProvider>
           <SessionRefresh />
           <ServiceWorkerRegistrar />

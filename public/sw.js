@@ -213,7 +213,7 @@ self.addEventListener('push', (event) => {
     data = { body: event.data ? event.data.text() : '' };
   }
 
-  const title = data.title || 'Platinum Showcase';
+  const title = data.title || 'MyPlatinumShowcase';
   const options = {
     body: data.body || '',
     icon: '/icons/icon-192.png',

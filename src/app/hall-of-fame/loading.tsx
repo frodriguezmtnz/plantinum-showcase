@@ -1,9 +1,11 @@
 import { Skeleton } from '@/components/ui/skeleton';
+import { LoadingMark } from '@/components/shared/loading-mark';
 
 export default function HallOfFameLoading() {
   return (
     <section className="container py-8 md:py-12">
       <div className="text-center mb-12">
+        <LoadingMark className="mb-6" />
         <Skeleton className="h-10 w-1/3 mx-auto" />
         <Skeleton className="h-5 w-1/4 mx-auto mt-3" />
       </div>

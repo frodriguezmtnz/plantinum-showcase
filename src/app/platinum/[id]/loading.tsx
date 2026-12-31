@@ -1,8 +1,10 @@
 import { Skeleton } from '@/components/ui/skeleton';
+import { LoadingMark } from '@/components/shared/loading-mark';
 
 export default function PlatinumDetailLoading() {
   return (
     <div className="container py-8 md:py-12">
+      <LoadingMark className="mb-6" />
       <Skeleton className="mb-6 h-4 w-32" />
       <div className="grid grid-cols-1 gap-8 md:grid-cols-5">
         <div className="min-w-0 md:col-span-3">

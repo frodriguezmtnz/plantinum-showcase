@@ -1396,3 +1396,157 @@ header[data-hidden]:focus-within {
     transform: none;
   }
 }
+
+/* -------------------------------------------------------------------------- */
+/* PWA boot curtain + skeleton mark                                           */
+/* -------------------------------------------------------------------------- */
+
+.app-boot {
+  display: none;
+}
+
+@media (display-mode: standalone) {
+  .app-boot {
+    position: fixed;
+    inset: 0;
+    z-index: 400;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #ffffff;
+    pointer-events: none;
+    animation: app-boot-curtain 1.4s ease forwards;
+  }
+
+  .app-boot__mark {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 112px;
+    height: 112px;
+    animation: app-boot-pop 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+
+  .app-boot__mark::before {
+    content: '';
+    position: absolute;
+    inset: -20px;
+    border-radius: 9999px;
+    background: radial-gradient(
+      circle,
+      rgb(224 0 142 / 0.35),
+      rgb(224 0 142 / 0) 65%
+    );
+    animation: app-boot-glow 1.15s 0.1s ease-out both;
+  }
+
+  .app-boot__mark::after {
+    content: '';
+    position: absolute;
+    top: 12px;
+    bottom: 12px;
+    left: 0;
+    width: 34px;
+    border-radius: 9999px;
+    background: linear-gradient(
+      100deg,
+      transparent,
+      rgb(224 0 142 / 0.4),
+      transparent
+    );
+    opacity: 0;
+    transform: translateX(-36px) skewX(-18deg);
+    animation: app-boot-shine 0.9s 0.12s ease-out both;
+  }
+
+  .app-boot__mark img {
+    position: relative;
+    width: 96px;
+    height: 96px;
+    border-radius: 22px;
+    box-shadow: 0 14px 34px rgb(25 40 56 / 0.18);
+  }
+}
+
+@media (display-mode: standalone) and (prefers-reduced-motion: reduce) {
+  .app-boot {
+    display: none;
+  }
+}
+
+@keyframes app-boot-curtain {
+  0%,
+  72% {
+    opacity: 1;
+    visibility: visible;
+  }
+  100% {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+@keyframes app-boot-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.78);
+  }
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes app-boot-glow {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  45% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.25);
+  }
+}
+
+@keyframes app-boot-shine {
+  0% {
+    opacity: 0;
+    transform: translateX(-36px) skewX(-18deg);
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(76px) skewX(-18deg);
+  }
+}
+
+.loading-mark {
+  animation: loading-mark-breathe 1.6s ease-in-out infinite;
+}
+
+@keyframes loading-mark-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.85;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-mark {
+    animation: none;
+  }
+}
