@@ -8,6 +8,8 @@ import { Footer } from '@/components/layout/footer';
 import { SiteChrome } from '@/components/layout/site-chrome';
 import { JsonLd } from '@/components/shared/json-ld';
 import { ServiceWorkerRegistrar } from '@/components/shared/service-worker-registrar';
+import { AppBadgeSync } from '@/components/shared/app-badge-sync';
+import { OfflineIndicator } from '@/components/shared/offline-indicator';
 import { SessionRefresh } from '@/components/shared/session-refresh';
 import { cn } from '@/lib/utils';
 import { getSiteUrl } from '@/lib/site';
@@ -108,11 +110,13 @@ export default async function RootLayout({
         <SessionProvider>
           <SessionRefresh />
           <ServiceWorkerRegistrar />
+          <AppBadgeSync />
           <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange nonce={nonce}>
             <div className="sky-field" aria-hidden />
             <SiteChrome header={<Header />} footer={<Footer />}>
               {children}
             </SiteChrome>
+            <OfflineIndicator />
             <Toaster />
           </ThemeProvider>
         </SessionProvider>
