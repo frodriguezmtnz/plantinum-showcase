@@ -1,9 +1,40 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { STORAGE_STATE } from './storage-state';
 
 // The service worker only registers in production builds; CI serves `next start`.
 const runsProductionBuild = Boolean(
   process.env.CI || process.env.E2E_SERVER_COMMAND?.includes('start'),
 );
+const hasCredentials = Boolean(process.env.E2E_EMAIL && process.env.E2E_PASSWORD);
+
+async function waitForActiveWorker(page: Page) {
+  await page.waitForFunction(
+    async () => {
+      const registration = await navigator.serviceWorker.getRegistration('/');
+      return Boolean(registration?.active);
+    },
+    undefined,
+    { timeout: 15_000 },
+  );
+  await page.waitForFunction(
+    async () => {
+      const registration = await navigator.serviceWorker.getRegistration('/');
+      if (
+        !registration?.active ||
+        registration.active.state !== 'activated' ||
+        !navigator.serviceWorker.controller
+      ) {
+        return false;
+      }
+      const keys = await caches.keys();
+      return keys.includes('plat-static-v2');
+    },
+    undefined,
+    { timeout: 15_000 },
+  );
+  // Let clients.claim() settle so the next navigation is never aborted by it.
+  await page.waitForTimeout(1000);
+}
 
 test.describe('PWA shell', () => {
   test('serves a valid manifest, icons, offline page and a revalidating worker', async ({
@@ -41,6 +72,15 @@ test.describe('PWA shell', () => {
     expect(worker.ok()).toBe(true);
     expect(worker.headers()['cache-control']).toContain('no-cache');
     expect(worker.headers()['service-worker-allowed']).toBe('/');
+
+    // Anonymous read-only pages are marked as cacheable offline copies;
+    // private paths never carry the marker.
+    const home = await request.get('/');
+    expect(home.headers()['x-pwa-page']).toBe('public');
+    const explore = await request.get('/explore');
+    expect(explore.headers()['x-pwa-page']).toBe('public');
+    const notifications = await request.get('/notifications', { maxRedirects: 0 });
+    expect(notifications.headers()['x-pwa-page']).toBeUndefined();
   });
 
   test.describe('service worker', () => {
@@ -54,22 +94,10 @@ test.describe('PWA shell', () => {
       context,
     }) => {
       await page.goto('/');
-      await page.waitForFunction(
-        async () => {
-          const registration = await navigator.serviceWorker.getRegistration('/');
-          return Boolean(registration?.active);
-        },
-        undefined,
-        { timeout: 15_000 },
-      );
-      await page.waitForFunction(
-        () => Boolean(navigator.serviceWorker.controller),
-        undefined,
-        { timeout: 15_000 },
-      );
+      await waitForActiveWorker(page);
 
       const precached = await page.evaluate(async () => {
-        const cache = await caches.open('plat-static-v1');
+        const cache = await caches.open('plat-static-v2');
         const keys = await cache.keys();
         return keys.map((request) => new URL(request.url).pathname);
       });
@@ -77,12 +105,77 @@ test.describe('PWA shell', () => {
       expect(precached).toContain('/manifest.json');
       expect(precached).toContain('/icons/icon-maskable-512.png');
 
+      // A private route is never cached, so offline it lands on the fallback.
       await context.setOffline(true);
-      await page.goto('/explore').catch(() => undefined);
+      await page.goto('/notifications').catch(() => undefined);
       await expect(
         page.getByRole('heading', { name: "You're offline" }),
       ).toBeVisible();
       await context.setOffline(false);
     });
+
+    test('keeps anonymous public pages for offline reading', async ({
+      page,
+      context,
+    }) => {
+      await page.goto('/');
+      await waitForActiveWorker(page);
+
+      const response = await page.goto('/explore');
+      expect(response?.headers()['x-pwa-page']).toBe('public');
+
+      const cachedPages = await page.evaluate(async () => {
+        const cache = await caches.open('plat-pages-v2');
+        return (await cache.keys()).map((request) => new URL(request.url).pathname);
+      });
+      expect(cachedPages).toContain('/explore');
+
+      await context.setOffline(true);
+      await page.goto('/explore').catch(() => undefined);
+      await expect(
+        page.getByRole('heading', { name: "You're offline" }),
+      ).toHaveCount(0);
+      // The saved Explore document is rendered instead of the fallback page.
+      await expect(page.getByRole('link', { name: 'Explore' }).first()).toBeVisible();
+      await context.setOffline(false);
+    });
+  });
+});
+
+test.describe('app badge', () => {
+  test.skip(!hasCredentials, 'Set E2E_EMAIL and E2E_PASSWORD to run these specs');
+  test.use({ storageState: STORAGE_STATE });
+
+  test('mirrors the unread count on the app icon and never marks signed-in HTML', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const calls: (number | null)[] = [];
+      Object.defineProperty(window, '__badgeCalls', { value: calls, configurable: true });
+      Object.defineProperty(navigator, 'setAppBadge', {
+        configurable: true,
+        value: async (count?: number) => {
+          calls.push(typeof count === 'number' ? count : 0);
+        },
+      });
+      Object.defineProperty(navigator, 'clearAppBadge', {
+        configurable: true,
+        value: async () => {
+          calls.push(null);
+        },
+      });
+    });
+
+    const response = await page.goto('/');
+    // Signed-in HTML must never be advertised as an offline-cacheable page.
+    expect(response?.headers()['x-pwa-page']).toBeUndefined();
+
+    await page.waitForFunction(
+      () =>
+        (window as unknown as { __badgeCalls: (number | null)[] }).__badgeCalls
+          .length > 0,
+      undefined,
+      { timeout: 15_000 },
+    );
   });
 });
