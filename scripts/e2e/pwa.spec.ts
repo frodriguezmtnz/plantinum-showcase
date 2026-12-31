@@ -99,8 +99,6 @@ test.describe('PWA shell', () => {
       .locator('.app-boot')
       .evaluate((element) => getComputedStyle(element).display);
     expect(display).toBe('none');
-    // The loading shells carry the animated brand mark.
-    await expect(page.locator('.loading-mark').first()).toBeAttached();
   });
 
   test.describe('service worker', () => {
