@@ -126,6 +126,8 @@ model User {
   votes                  Vote[]                  @relation("UserVotes")
   reports                Report[]
   notifications          Notification[]
+  // Browser Web Push registrations for this user's devices.
+  pushSubscriptions      PushSubscription[]
   passwordHistory        PasswordHistory[]
   // One-way social graph: who this user follows and who follows them.
   following              Follow[]                @relation("Following")
@@ -414,6 +416,23 @@ model Notification {
   // Cursor pagination walks (createdAt desc, id desc) for one owner.
   @@index([userId, createdAt, id])
   @@index([userId, readAt])
+}
+
+// One browser/device push registration. `endpoint` is unique: the same browser
+// signing in as another user re-points the row to that user. Cascades when the
+// account is deleted.
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 // One-way follow edge. The pair is unique so a double-click can never create

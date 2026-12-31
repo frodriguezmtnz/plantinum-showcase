@@ -1,11 +1,18 @@
 {
+  "id": "/",
   "name": "Platinum Showcase",
   "short_name": "PlatShowcase",
   "description": "Showcase your PlayStation platinum trophies and climb the leaderboards.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "lang": "en",
+  "dir": "ltr",
   "background_color": "#ffffff",
   "theme_color": "#ffffff",
+  "categories": ["social", "games", "entertainment"],
   "icons": [
     {
       "src": "/icons/icon-192.png",
@@ -20,10 +27,77 @@
       "purpose": "any"
     },
     {
-      "src": "/icons/icon-512.png",
+      "src": "/icons/icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/screenshots/home-narrow.jpg",
+      "sizes": "750x1334",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Home: the showcase shelf and the platinum carousel"
+    },
+    {
+      "src": "/screenshots/explore-narrow.jpg",
+      "sizes": "750x1334",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Explore: browse the community platinum gallery"
+    },
+    {
+      "src": "/screenshots/home-wide.jpg",
+      "sizes": "1280x720",
+      "type": "image/jpeg",
+      "form_factor": "wide",
+      "label": "Home on desktop: the showcase shelf"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Explore",
+      "short_name": "Explore",
+      "description": "Browse the platinum gallery",
+      "url": "/explore",
+      "icons": [
+        { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }
+      ]
+    },
+    {
+      "name": "Hall of Fame",
+      "short_name": "Hall of Fame",
+      "description": "See the monthly podium",
+      "url": "/hall-of-fame",
+      "icons": [
+        { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }
+      ]
+    },
+    {
+      "name": "Upload",
+      "short_name": "Upload",
+      "description": "Submit a platinum screenshot",
+      "url": "/upload",
+      "icons": [
+        { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }
+      ]
+    },
+    {
+      "name": "Games",
+      "short_name": "Games",
+      "description": "Browse games with platinums",
+      "url": "/games",
+      "icons": [
+        { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }
+      ]
     }
   ]
 }

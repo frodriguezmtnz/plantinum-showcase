@@ -37,4 +37,26 @@ writeFileSync('src/app/apple-icon.png', await render(180));
 mkdirSync('public/icons', { recursive: true });
 writeFileSync('public/icons/icon-192.png', await render(192));
 writeFileSync('public/icons/icon-512.png', await render(512));
-console.log('Icons generated: favicon.ico, apple-icon.png, icon-192.png, icon-512.png');
+
+// Maskable icons need a full-bleed background and the mark inside the central
+// safe zone (~80% of the canvas) so circular/squircle masks never clip it.
+const renderMaskable = async (size) => {
+  const mark = await render(Math.round(size * 0.8));
+  return sharp({
+    create: {
+      width: size,
+      height: size,
+      channels: 4,
+      background: '#FCFCFC',
+    },
+  })
+    .composite([{ input: mark, gravity: 'centre' }])
+    .png()
+    .toBuffer();
+};
+
+writeFileSync('public/icons/icon-maskable-192.png', await renderMaskable(192));
+writeFileSync('public/icons/icon-maskable-512.png', await renderMaskable(512));
+console.log(
+  'Icons generated: favicon.ico, apple-icon.png, icon-192.png, icon-512.png, maskable 192/512',
+);

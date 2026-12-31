@@ -40,7 +40,7 @@ const nextConfig: NextConfig = {
   },
   // Keep the mailer out of the bundle: nodemailer loads optional transports and
   // is only used from server actions.
-  serverExternalPackages: ['nodemailer'],
+  serverExternalPackages: ['nodemailer', 'web-push'],
   // Next dev blocks HMR/fonts from a different host; quick cloudflared tunnels
   // rotate their hostname, so allow the whole family during development.
   allowedDevOrigins: ['*.trycloudflare.com'],
@@ -72,6 +72,19 @@ const nextConfig: NextConfig = {
             value: 'public, max-age=604800, stale-while-revalidate=86400',
           },
         ],
+      },
+      {
+        // The service worker must always revalidate so a new deploy is picked up
+        // without waiting for an HTTP cache entry to expire.
+        source: '/sw.js',
+        headers: [
+          { key: 'Cache-Control', value: 'no-cache, no-store, must-revalidate' },
+          { key: 'Service-Worker-Allowed', value: '/' },
+        ],
+      },
+      {
+        source: '/offline.html',
+        headers: [{ key: 'Cache-Control', value: 'no-store' }],
       },
       {
         source: '/(.*)',

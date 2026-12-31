@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { Logo } from '@/components/shared/logo';
 import { NotificationBell } from '@/components/shared/notification-bell';
+import { InstallAppButton } from '@/components/shared/install-app-button';
 import { ThemeToggle } from '@/components/layout/theme-toggle';
 import { Button } from '@/components/ui/button';
 import {
@@ -330,6 +331,10 @@ export function Header() {
                       </>
                     )}
                   </nav>
+                  <InstallAppButton
+                    className="mx-4 mb-4 w-[calc(100%-2rem)]"
+                    onInstalled={() => window.location.reload()}
+                  />
                   <div className="flex items-center justify-between border-t p-4 sm:hidden">
                     <span className="text-[15px] font-semibold text-muted-foreground">Theme</span>
                     <ThemeToggle />

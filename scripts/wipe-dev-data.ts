@@ -29,6 +29,7 @@ const TRUNCATE = `
 TRUNCATE TABLE
   "EmailToken",
   "Notification",
+  "PushSubscription",
   "Vote",
   "Report",
   "Platinum",
