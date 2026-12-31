@@ -10,14 +10,22 @@ El código está preparado para funcionar **apagado** (no-op) si no existe
 ninguna variable de Sentry. Tampoco hay Session Replay, Tracing, Feedback ni
 Logs: solo captura de errores, con la mínima recogida de datos posible.
 
+El SDK solo se activa con `NODE_ENV=production` (los eventos de `next dev`
+—logs de compilación, avisos transitorios, peticiones abortadas— ensuciaban el
+proyecto). Para probar el SDK en local a propósito:
+`NEXT_PUBLIC_SENTRY_FORCE_ENABLE=1`. Además se descartan los errores
+`Error: aborted` (`ECONNRESET`), que son desconexiones del navegador a mitad de
+petición y no fallos de la app (`src/lib/sentry-filters.ts`).
+
 ## Arquitectura
 
 | Pieza | Archivo | Notas |
 | --- | --- | --- |
-| SDK cliente | `src/instrumentation-client.ts` | `Sentry.init` con `enabled: Boolean(dsn)` y `onRouterTransitionStart` |
-| SDK servidor (Node.js) | `src/sentry.server.config.ts` | Se carga desde `register()` en `src/instrumentation.ts` |
-| SDK Edge | `src/sentry.edge.config.ts` | Se carga desde `register()` cuando `NEXT_RUNTIME === 'edge'` (el proxy ya no es Edge: corre en Node.js) |
-| Hook de peticiones | `src/instrumentation.ts` | Conserva el polling de Telegram (`TELEGRAM_POLLING=true`) y exporta `onRequestError` |
+| SDK cliente | `src/instrumentation-client.ts` | `Sentry.init` con `enabled: isSentryEnabled(...)` (solo producción) y `onRouterTransitionStart` |
+| SDK servidor (Node.js) | `src/sentry.server.config.ts` | Se carga desde `register()` en `src/instrumentation.ts`; `beforeSend` filtra abortos de cliente |
+| SDK Edge | `src/sentry.edge.config.ts` | Se carga desde `register()` cuando `NEXT_RUNTIME === 'edge'` (el proxy ya no es Edge: corre en Node.js); mismo `beforeSend` |
+| Filtros | `src/lib/sentry-filters.ts` | `isClientAbortError` y `isSentryEnabled`, con tests unitarios |
+| Hook de peticiones | `src/instrumentation.ts` | Conserva el polling de Telegram (`TELEGRAM_POLLING=true`) y envuelve `onRequestError` para ignorar abortos de cliente |
 | Error boundaries React | `src/app/error.tsx`, `src/app/global-error.tsx` | `Sentry.captureException(error)` en `useEffect` |
 | Build / source maps | `next.config.ts` | `withSentryConfig`; sin `SENTRY_AUTH_TOKEN` no sube ni inyecta source maps |
 | CSP | `src/proxy.ts` | `connect-src` incluye `https://*.ingest.de.sentry.io` (ingest EU) |
@@ -122,11 +130,15 @@ Siempre sin valores reales en el repo:
 2. **BD caída**: detener Postgres local (o apuntar temporalmente a una
    `DATABASE_URL` inválida) y repetir el `curl`; debe devolver `503` con
    `{"ok":false}` y sin detalles del error.
-3. **Error de cliente**: con el DSN configurado en Production (o local), lanzar
+3. **Error de cliente**: con el DSN configurado en Production (o en local con
+   `NEXT_PUBLIC_SENTRY_FORCE_ENABLE=1`), lanzar
    un error no capturado en un componente cliente (por ejemplo, un botón
    temporal que hace `throw new Error('Sentry client test')` y luego se
    revierte). Confirmar que aparece el issue en Sentry. Nota: los errores
    lanzados desde la consola de DevTools están sandboxed y no se envían.
+   Los eventos de prueba que se cuelen en el proyecto (como el antiguo
+   `verification-check`) se archivan a mano en Sentry; no hace falta tocarlos
+   en código.
 4. **Error de servidor**: lanzar un error en un Server Component, route
    handler o Server Action (temporalmente, y revertir). Debe aparecer en
    Sentry gracias a `onRequestError`.
