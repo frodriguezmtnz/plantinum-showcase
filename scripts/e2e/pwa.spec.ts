@@ -44,6 +44,8 @@ test.describe('PWA shell', () => {
     expect(manifestResponse.ok()).toBe(true);
     const manifest = await manifestResponse.json();
 
+    expect(manifest.name).toBe('MyPlatinumShowcase');
+    expect(manifest.short_name).toBe('MyPlatinumShowcase');
     expect(manifest.id).toBe('/');
     expect(manifest.scope).toBe('/');
     expect(manifest.start_url).toBe('/');
@@ -81,6 +83,22 @@ test.describe('PWA shell', () => {
     expect(explore.headers()['x-pwa-page']).toBe('public');
     const notifications = await request.get('/notifications', { maxRedirects: 0 });
     expect(notifications.headers()['x-pwa-page']).toBeUndefined();
+  });
+
+  test('renders the boot curtain only for the installed app', async ({ page }) => {
+    const response = await page.goto('/');
+    expect(response?.headers()['x-pwa-page']).toBe('public');
+    const html = await response!.text();
+    expect(html).toContain('apple-mobile-web-app-title');
+    expect(html).toContain('MyPlatinumShowcase');
+
+    // The curtain ships in the HTML but CSS keeps it out of normal browser
+    // tabs (`display-mode: standalone` controls it).
+    await expect(page.locator('.app-boot')).toHaveCount(1);
+    const display = await page
+      .locator('.app-boot')
+      .evaluate((element) => getComputedStyle(element).display);
+    expect(display).toBe('none');
   });
 
   test.describe('service worker', () => {

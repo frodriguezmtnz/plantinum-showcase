@@ -1,10 +1,12 @@
 import { Skeleton } from '@/components/ui/skeleton';
 import { Card } from '@/components/ui/card';
+import { LoadingMark } from '@/components/shared/loading-mark';
 
 export default function GamesLoading() {
   return (
     <section className="container py-8 md:py-12">
       <div className="mb-8 text-center">
+        <LoadingMark className="mb-5" />
         <Skeleton className="mx-auto h-4 w-20" />
         <Skeleton className="mx-auto mt-3 h-10 w-1/3" />
         <Skeleton className="mx-auto mt-3 h-5 w-2/3" />

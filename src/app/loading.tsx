@@ -1,4 +1,5 @@
 import { Skeleton } from '@/components/ui/skeleton';
+import { LoadingMark } from '@/components/shared/loading-mark';
 
 // Neutral shell for document and marketing routes (about, faq, pricing, legal,
 // upload) that inherit the root loading state. The gallery routes keep their
@@ -8,6 +9,7 @@ export default function Loading() {
     // Reserve the viewport so the footer stays below the fold while the real
     // page streams in; otherwise it starts high and jumps down, causing CLS.
     <div className="container min-h-[calc(100dvh-4rem)] py-10 md:py-16">
+      <LoadingMark className="mb-8" />
       <div className="mx-auto max-w-2xl space-y-4 text-center">
         <Skeleton className="mx-auto h-3 w-24" />
         <Skeleton className="mx-auto h-10 w-3/4" />
