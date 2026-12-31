@@ -8,6 +8,7 @@ import {
   NOTIFICATIONS_CHANGED_EVENT,
   NOTIFICATIONS_READ_EVENT,
 } from '@/lib/notification-events';
+import { syncAppBadge } from '@/lib/app-badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
@@ -28,7 +29,10 @@ export function NotificationBell({ className }: { className?: string }) {
       inFlight = true;
       getUnreadNotificationCount()
         .then((count) => {
-          if (alive) setUnread(count);
+          if (alive) {
+            setUnread(count);
+            syncAppBadge(count);
+          }
         })
         .catch(() => {
           // Notices are best-effort; a signed-out or offline visitor just sees 0.
@@ -41,6 +45,7 @@ export function NotificationBell({ className }: { className?: string }) {
     const handleRead = () => {
       // Clear the dot immediately instead of waiting for the next count fetch.
       setUnread(0);
+      syncAppBadge(0);
       load();
     };
 

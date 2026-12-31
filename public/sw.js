@@ -2,24 +2,28 @@
  * Platinum Showcase service worker.
  *
  * Hand-written on purpose: no build plugin, no dependency on the bundler.
- * Goals: precache the app shell, serve an offline fallback for navigations,
- * cache static assets and public media, and receive Web Push notifications.
+ * Goals: precache the app shell, serve an offline fallback and saved public
+ * pages for navigations, cache static assets and public media, prompt the user
+ * when an update is waiting, and receive Web Push notifications.
  *
  * Cache rules that keep it safe:
  * - The Cache API is shared across accounts on the same device, so ONLY
- *   responses that are explicitly cacheable (`Cache-Control: public`) are
- *   stored. Private images (`private, no-store`) never enter the cache.
- * - HTML navigations are never cached (Next.js HTML embeds a per-request CSP
- *   nonce and session data). Network-first, fallback to `/offline.html`.
+ *   responses that are explicitly cacheable are stored: media needs
+ *   `Cache-Control: public`, and navigations need the server's `X-PWA-Page:
+ *   public` marker (only issued for anonymous visitors on read-only pages).
+ *   Private images (`private, no-store`) and signed-in HTML never enter caches.
+ * - HTML navigations are network-first; cache is only an offline fallback.
  * - Non-GET requests (Server Actions) and API/auth traffic are untouched.
  */
 
-const VERSION = 'v1';
+const VERSION = 'v2';
 const STATIC_CACHE = `plat-static-${VERSION}`;
 const IMAGE_CACHE = `plat-images-${VERSION}`;
+const PAGES_CACHE = `plat-pages-${VERSION}`;
 const OFFLINE_URL = '/offline.html';
 const NAVIGATION_TIMEOUT_MS = 4000;
 const MAX_IMAGES = 150;
+const MAX_PAGES = 20;
 
 const PRECACHE = [
   '/manifest.json',
@@ -30,13 +34,20 @@ const PRECACHE = [
   '/icons/icon-maskable-512.png',
 ];
 
+// A new worker waits until the page asks for it (SKIP_WAITING), so the user
+// gets a "new version ready" banner instead of a silent swap mid-session.
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(STATIC_CACHE)
-      .then((cache) => cache.addAll(PRECACHE))
-      .then(() => self.skipWaiting()),
+      .then((cache) => cache.addAll(PRECACHE)),
   );
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('activate', (event) => {
@@ -50,7 +61,8 @@ self.addEventListener('activate', (event) => {
               (key) =>
                 key.startsWith('plat-') &&
                 key !== STATIC_CACHE &&
-                key !== IMAGE_CACHE,
+                key !== IMAGE_CACHE &&
+                key !== PAGES_CACHE,
             )
             .map((key) => caches.delete(key)),
         ),
@@ -63,6 +75,21 @@ function isCacheablePublic(response) {
   if (!response || !response.ok || response.type !== 'basic') return false;
   const cacheControl = response.headers.get('cache-control') || '';
   return /(?:^|,)\s*public\b/i.test(cacheControl);
+}
+
+function isCacheablePublicPage(response) {
+  if (!response || !response.ok || response.redirected) return false;
+  if (response.headers.get('x-pwa-page') !== 'public') return false;
+  const contentType = response.headers.get('content-type') || '';
+  return contentType.includes('text/html');
+}
+
+async function pruneCache(cache, maxEntries) {
+  const keys = await cache.keys();
+  if (keys.length <= maxEntries) return;
+  await Promise.all(
+    keys.slice(0, keys.length - maxEntries).map((key) => cache.delete(key)),
+  );
 }
 
 async function cacheFirst(request, cacheName) {
@@ -80,15 +107,6 @@ async function cacheFirst(request, cacheName) {
   }
 }
 
-async function pruneImageCache(cache) {
-  const keys = await cache.keys();
-  if (keys.length <= MAX_IMAGES) return;
-  const excess = keys.length - MAX_IMAGES;
-  await Promise.all(
-    keys.slice(0, excess).map((key) => cache.delete(key)),
-  );
-}
-
 async function cachePublicImage(request) {
   const cache = await caches.open(IMAGE_CACHE);
   const cached = await cache.match(request);
@@ -97,7 +115,7 @@ async function cachePublicImage(request) {
     const response = await fetch(request);
     if (isCacheablePublic(response)) {
       await cache.put(request, response.clone());
-      await pruneImageCache(cache);
+      await pruneCache(cache, MAX_IMAGES);
     }
     return response;
   } catch {
@@ -125,11 +143,21 @@ function fetchWithTimeout(request) {
 }
 
 async function handleNavigation(request) {
+  const cache = await caches.open(PAGES_CACHE);
   try {
-    return await fetchWithTimeout(request);
+    const response = await fetchWithTimeout(request);
+    if (isCacheablePublicPage(response)) {
+      await cache.put(request.url, response.clone());
+      await pruneCache(cache, MAX_PAGES);
+    }
+    return response;
   } catch {
-    const cache = await caches.open(STATIC_CACHE);
-    const offline = await cache.match(OFFLINE_URL);
+    // Offline: prefer the saved anonymous copy of this public page, then the
+    // generic offline fallback.
+    const cached = await cache.match(request.url, { ignoreVary: true });
+    if (cached) return cached;
+    const staticCache = await caches.open(STATIC_CACHE);
+    const offline = await staticCache.match(OFFLINE_URL);
     if (offline) return offline;
     return Response.error();
   }

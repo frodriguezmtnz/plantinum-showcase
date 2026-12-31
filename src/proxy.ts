@@ -22,6 +22,26 @@ const isDev = process.env.NODE_ENV !== "production";
 // only become a client-side meta refresh).
 const LEGACY_GAME_PATH = /^\/games\/(\d+)\/?$/;
 
+// Anonymous public pages the service worker may keep as an offline read-only
+// copy. Signed-in responses (session cookie present) are never marked.
+const PUBLIC_PWA_PAGE_PREFIXES = ['/', '/explore', '/hall-of-fame', '/games'];
+
+function isPublicPwaPage(pathname: string): boolean {
+  return PUBLIC_PWA_PAGE_PREFIXES.some((prefix) =>
+    prefix === '/'
+      ? pathname === '/'
+      : pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
+}
+
+function hasSessionCookie(request: NextRequest): boolean {
+  return request.cookies
+    .getAll()
+    .some((cookie) =>
+      /^(?:__Secure-|__Host-)?authjs\.session-token(?:\.\d+)?$/.test(cookie.name),
+    );
+}
+
 async function legacyGameRedirect(request: NextRequest): Promise<Response | null> {
   if (request.method !== "GET" && request.method !== "HEAD") return null;
   const match = LEGACY_GAME_PATH.exec(request.nextUrl.pathname);
@@ -95,6 +115,17 @@ export async function proxy(request: NextRequest) {
 
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set("Content-Security-Policy", csp);
+
+  // Tells the service worker this navigation is an anonymous, read-only page
+  // it can cache for offline reading (network-first while online).
+  if (
+    (request.method === "GET" || request.method === "HEAD") &&
+    !hasSessionCookie(request) &&
+    isPublicPwaPage(request.nextUrl.pathname)
+  ) {
+    response.headers.set("X-PWA-Page", "public");
+  }
+
   return response;
 }
 
