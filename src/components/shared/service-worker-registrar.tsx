@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
@@ -11,18 +11,24 @@ import { Button } from '@/components/ui/button';
  */
 export function ServiceWorkerRegistrar() {
   const [waitingWorker, setWaitingWorker] = useState<ServiceWorker | null>(null);
+  // Only an update the user asked for reloads the page: the first install also
+  // fires `controllerchange` (clients.claim), and reloading then would wipe
+  // whatever the visitor is doing (e.g. a half-filled sign-in form).
+  const reloadApproved = useRef(false);
 
   useEffect(() => {
     if (process.env.NODE_ENV !== 'production') return;
     if (!('serviceWorker' in navigator)) return;
 
     let cancelled = false;
-    let reloading = false;
 
     const onControllerChange = () => {
-      if (reloading) return;
-      reloading = true;
-      window.location.reload();
+      if (reloadApproved.current) {
+        window.location.reload();
+        return;
+      }
+      // Another tab activated the waiting worker: the banner is now stale.
+      setWaitingWorker(null);
     };
 
     const checkWaiting = (registration: ServiceWorkerRegistration) => {
@@ -99,7 +105,10 @@ export function ServiceWorkerRegistrar() {
       <Button
         type="button"
         size="sm"
-        onClick={() => waitingWorker.postMessage({ type: 'SKIP_WAITING' })}
+        onClick={() => {
+          reloadApproved.current = true;
+          waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+        }}
       >
         <RefreshCw className="h-3.5 w-3.5" aria-hidden />
         Reload
