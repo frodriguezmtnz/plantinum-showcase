@@ -15,14 +15,11 @@ type Props = {
   params: Promise<{ period: string }>;
 };
 
-// Frozen snapshots never change after a month closes, so the archive can be
-// rendered publicly and cached without touching the live board's auth path.
-export const revalidate = 3600;
-
-export async function generateStaticParams() {
-  const periods = await getArchivedPeriods();
-  return periods.map((period) => ({ period }));
-}
+// The archive's frozen rows are immutable, but the root layout reads the
+// per-request CSP nonce from `headers()`, which makes the whole tree dynamic.
+// Mixing that with ISR/`generateStaticParams` throws DYNAMIC_SERVER_USAGE for
+// periods that were not known at build time, so render this route dynamically.
+export const dynamic = 'force-dynamic';
 
 export async function generateMetadata({ params }: Props) {
   const { period } = await params;
