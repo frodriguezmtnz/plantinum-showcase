@@ -77,7 +77,9 @@ test.describe('public pages', () => {
 
   test('Ko-fi tip jar is reachable from pricing and the footer', async ({ page }) => {
     await page.goto('/pricing');
-    const tipjar = page.locator('section.tipjar-panel');
+    // Scope to the main content and take the first match: a transition/refresh
+    // can briefly leave a second copy of the section in the DOM.
+    const tipjar = page.locator('#main section.tipjar-panel').first();
     await expect(tipjar).toBeVisible();
     const pricingLink = tipjar.locator('a[href="https://ko-fi.com/myplatinumshowcase"]');
     await expect(pricingLink).toHaveCount(1);
