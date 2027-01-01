@@ -9,9 +9,7 @@ import { buttonVariants } from "@/components/ui/button"
 
 export type CalendarProps = React.ComponentProps<typeof DayPicker>
 
-const CURRENT_YEAR = new Date().getFullYear()
 const START_MONTH = new Date(2006, 0) // PS3 launch — no platinum can predate it
-const END_MONTH = new Date(CURRENT_YEAR, 11)
 
 function Calendar({
   className,
@@ -23,6 +21,10 @@ function Calendar({
   autoFocus = true,
   ...props
 }: CalendarProps) {
+  // Months after the current one are never selectable (platinum dates cannot
+  // be in the future), so navigation must stop here instead of letting the
+  // calendar page into future months full of disabled days.
+  const endMonth = new Date()
   return (
     <DayPicker
       showOutsideDays={showOutsideDays}
@@ -30,7 +32,7 @@ function Calendar({
       captionLayout={captionLayout}
       navLayout={navLayout}
       startMonth={START_MONTH}
-      endMonth={END_MONTH}
+      endMonth={endMonth}
       autoFocus={autoFocus}
       // A definite width keeps the shared popover from stretching on phones.
       className={cn("w-[19.5rem] max-w-[calc(100vw-2rem)] p-3", className)}

@@ -105,7 +105,9 @@ test.describe('games index', () => {
 
     await loadMore.click();
 
-    await expect(page.getByText('Could not load more games')).toBeVisible();
+    await expect(
+      page.getByText('Could not load more games', { exact: true }),
+    ).toBeVisible();
     await expect(cards).toHaveCount(24);
     await expect(counter).toContainText('Showing 24 of 26 games');
     await expect(loadMore).toBeVisible();
