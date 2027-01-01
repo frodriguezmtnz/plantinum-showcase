@@ -16,6 +16,7 @@ import {
 } from '@/lib/game-pages';
 import { linkedGameKey } from '@/lib/game-ref';
 import { igdbBackdropUrl, igdbCoverUrl } from '@/lib/igdb';
+import { getIgdbGameById } from '@/lib/igdb-games';
 import { normalizeGameName } from '@/lib/rawg-match';
 import type { JsonLdData } from '@/lib/json-ld';
 
@@ -780,6 +781,27 @@ export async function computeGameIndexEntries(): Promise<GameIndexEntry[]> {
         name: row.name,
         coverUrl: igdbCoverUrl(row.coverImageId),
         backdropUrl: igdbBackdropUrl(row.backdropImageId),
+      });
+    }
+  }
+
+  // A plate can carry an igdbId whose metadata row was never cached (IGDB was
+  // down at upload time). Resolve those best-effort before finalizing so a
+  // transient upstream failure never hides an otherwise valid game from
+  // `/games`; groups still missing meta stay out (there is no slug to link).
+  const missingIgdbIds = igdbIds.filter((id) => !igdbGames.has(id));
+  if (missingIgdbIds.length > 0) {
+    const resolved = await Promise.all(
+      missingIgdbIds.map(async (id) => ({ id, view: await getIgdbGameById(id) })),
+    );
+    for (const { id, view } of resolved) {
+      if (!view) continue;
+      igdbGames.set(id, {
+        id: view.id,
+        slug: view.slug,
+        name: view.name,
+        coverUrl: view.coverUrl,
+        backdropUrl: view.backdropUrl,
       });
     }
   }
