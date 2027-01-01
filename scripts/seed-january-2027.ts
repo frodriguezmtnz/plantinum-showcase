@@ -11,6 +11,8 @@
  */
 import { config } from 'dotenv';
 config({ path: '.env.production.local', override: true });
+// IGDB credentials usually live in `.env`; keep the production DATABASE_URL.
+config({ path: '.env' });
 
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -21,6 +23,7 @@ import sharp from 'sharp';
 import { encodePlate } from '../src/lib/watermark';
 import { putImage, storageImageKey } from '../src/lib/b2';
 import { buildImageHint } from '../src/lib/image-hint';
+import { findIgdbMatchForTitle } from '../src/lib/igdb-link';
 
 const PERIOD = '2027-01';
 const MAX_EDGE = 1600;
@@ -146,12 +149,24 @@ async function main() {
 
     const createdIds = new Map<string, string>();
     let uploaded = 0;
+    let unlinked = 0;
 
     for (const plate of PLATINUMS) {
       const ownerId = byUsername.get(plate.owner)!;
       const filePath = path.join(IMAGES_DIR, plate.file);
       if (!fs.existsSync(filePath)) {
         throw new Error(`Missing image ${plate.file}`);
+      }
+
+      // `/games` only lists games linked to IGDB (with cached IgdbGame meta).
+      // Resolve the id up front so seeded plates are visible without a manual
+      // `pnpm backfill:igdb` pass.
+      const igdbId = await findIgdbMatchForTitle(plate.gameName, [plate.platform]);
+      if (igdbId === null) {
+        unlinked += 1;
+        console.warn(
+          `! no exact IGDB match for "${plate.gameName}"; it will need pnpm backfill:igdb`,
+        );
       }
 
       const input = fs.readFileSync(filePath);
@@ -170,9 +185,20 @@ async function main() {
 
       const existing = await prisma.platinum.findFirst({
         where: { userId: ownerId, hash },
-        select: { id: true },
+        select: { id: true, igdbId: true, gameId: true },
       });
       if (existing) {
+        if (
+          igdbId !== null &&
+          existing.igdbId === null &&
+          existing.gameId === null
+        ) {
+          await prisma.platinum.update({
+            where: { id: existing.id },
+            data: { igdbId },
+          });
+          console.log(`↻ linked existing plate to IGDB: ${plate.gameName}`);
+        }
         console.log(`∿ already seeded: ${plate.gameName}`);
         createdIds.set(plate.gameName, existing.id);
         continue;
@@ -187,6 +213,7 @@ async function main() {
           hash,
           title: plate.gameName,
           gameName: plate.gameName,
+          igdbId,
           platform: plate.platform,
           platinumDate: createdAt,
           createdAt,
@@ -210,6 +237,11 @@ async function main() {
       console.log(`✔ ${plate.gameName} (${plate.platform}) → @${plate.owner} (${width}x${height})`);
     }
     console.log(`Uploaded ${uploaded} new platinums.`);
+    if (unlinked > 0) {
+      console.warn(
+        `${unlinked} title(s) had no exact IGDB match and stay unlinked until pnpm backfill:igdb.`,
+      );
+    }
 
     let votesAdded = 0;
     for (const plate of PLATINUMS) {
