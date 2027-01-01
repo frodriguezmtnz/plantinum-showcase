@@ -103,11 +103,16 @@ test.describe('games index', () => {
       await route.continue();
     });
 
-    await loadMore.click();
-
-    await expect(
-      page.getByText('Could not load more games', { exact: true }),
-    ).toBeVisible();
+    // The click can land before React hydrates the button (SSR paints it
+    // first), in which case nothing happens at all. Retry until the toast
+    // proves the handler ran.
+    const failureToast = page.getByText('Could not load more games', {
+      exact: true,
+    });
+    await expect(async () => {
+      await loadMore.click();
+      await expect(failureToast).toBeVisible({ timeout: 1500 });
+    }).toPass({ timeout: 10_000 });
     await expect(cards).toHaveCount(24);
     await expect(counter).toContainText('Showing 24 of 26 games');
     await expect(loadMore).toBeVisible();
