@@ -4,6 +4,7 @@ import { deleteImage } from '@/lib/b2';
 import { notifyFollowersAboutPublishedPlate, notifyUser } from '@/lib/notifications';
 import { strikesAfterRestore } from '@/lib/moderation-policy';
 import { revalidateGameIndex } from '@/lib/game-cache';
+import { autoLinkPlatinumToIgdb } from '@/lib/igdb-auto-link';
 
 const IMAGE_URL_PREFIX = '/api/images/';
 const STORED_KEY_PATTERN = /^platinums\/[a-f0-9]{64}\.avif$/;
@@ -329,6 +330,10 @@ export async function applyPlatinumModeration(
       await notifyFollowersAboutPublishedPlate(platinumId);
     }
     await recordRestore(platinum);
+    // A plate approved by hand deserves the same retry as an AI-published one:
+    // link it to IGDB now if the upload could not (the revalidate below
+    // refreshes the games index with the new link).
+    await autoLinkPlatinumToIgdb(platinumId, { revalidate: false });
   } else {
     // Unknown op: no default branch publishes anything by accident.
     return { success: false, error: 'Unknown moderation operation.' };

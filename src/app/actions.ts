@@ -68,7 +68,7 @@ import {
 } from "@/lib/moderation-core";
 import { revalidateGameIndex } from "@/lib/game-cache";
 import { getIgdbGameById } from "@/lib/igdb-games";
-import { findIgdbMatchForTitle } from "@/lib/igdb-link";
+import { autoLinkPlatinumToIgdb } from "@/lib/igdb-auto-link";
 
 export type { ModerationDecision, PlatinumModerationOp } from "@/lib/moderation-core";
 
@@ -163,33 +163,6 @@ export async function getPlatinumModerationStatus(id: string) {
   return plate.moderationStatus;
 }
 
-/**
- * Links a free-typed plate to IGDB in the background so a brand-new game
- * typed by hand still reaches `/games` once published (the index only lists
- * games with an `igdbId` and cached metadata). Best-effort: an ambiguous or
- * unknown title stays unlinked exactly as before.
- */
-async function autoLinkPlateToIgdb(platinumId: string) {
-  try {
-    const plate = await prisma.platinum.findUnique({
-      where: { id: platinumId },
-      select: { gameName: true, platform: true, igdbId: true, gameId: true },
-    });
-    if (!plate || plate.igdbId !== null || plate.gameId !== null) return;
-
-    const match = await findIgdbMatchForTitle(plate.gameName, [plate.platform]);
-    if (match === null) return;
-
-    const updated = await prisma.platinum.updateMany({
-      where: { id: platinumId, igdbId: null, gameId: null },
-      data: { igdbId: match },
-    });
-    if (updated.count > 0) revalidateGameIndex();
-  } catch (error) {
-    console.warn("[igdb] auto-link failed", error);
-  }
-}
-
 /** The classifier never produced a verdict, so a human has to decide. */
 async function markScreeningFailed(platinumId: string) {
   try {
@@ -264,6 +237,13 @@ async function screenPlatinumUpload(
       },
     });
     if (updated.count === 0) return;
+
+    // Retry the IGDB link when the plate goes public: IGDB may have been down
+    // while the user uploaded, and without an igdbId a new game would never
+    // reach `/games`. The outer revalidate below refreshes the index once.
+    if (status === "PUBLISHED") {
+      await autoLinkPlatinumToIgdb(platinumId, { revalidate: false });
+    }
 
     revalidatePath("/");
     revalidatePath("/explore");
@@ -599,7 +579,7 @@ export async function uploadPlatinum(formData: FormData) {
     // Free-typed titles arrive without any provider id: try the conservative
     // IGDB match after the response so the new game can show up on `/games`.
     if (igdbId === null && gameId === null) {
-      after(() => autoLinkPlateToIgdb(platinum.id));
+      after(() => autoLinkPlatinumToIgdb(platinum.id));
     }
 
     if (screeningEnabled) {
@@ -746,7 +726,7 @@ export async function editPlatinum(id: string, input: EditPlatinumInput) {
   // The title was typed manually (or the link was cleared): try to recover the
   // IGDB link in the background so the game keeps its place on `/games`.
   if (nextIgdbId === null && nextGameId === null) {
-    after(() => autoLinkPlateToIgdb(id));
+    after(() => autoLinkPlatinumToIgdb(id));
   }
 
   return { success: true as const };
