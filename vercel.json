@@ -5,6 +5,10 @@
     {
       "path": "/api/cron/snapshots",
       "schedule": "0 0 * * *"
+    },
+    {
+      "path": "/api/cron/link-games",
+      "schedule": "0 3 * * *"
     }
   ]
 }
