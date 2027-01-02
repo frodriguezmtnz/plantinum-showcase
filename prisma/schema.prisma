@@ -138,6 +138,26 @@ model User {
   emailTokens            EmailToken[]
   // Hashed, one-time recovery codes for the TOTP second factor.
   twoFactorRecoveryCodes TwoFactorRecoveryCode[]
+  // Short-lived tickets created after a Google sign-in that still needs TOTP.
+  twoFactorChallenges    TwoFactorChallenge[]
+}
+
+// A one-shot ticket created after a successful Google sign-in when the account
+// has TOTP enabled. The user must present a code from the authenticator app
+// (or a recovery code) to exchange it for a session. Only the SHA-256 hash of
+// the raw token is stored; the raw token only travels in the redirect URL.
+model TwoFactorChallenge {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 // A one-time recovery code for the TOTP second factor. Only the SHA-256 hash

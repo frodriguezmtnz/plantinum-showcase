@@ -1191,6 +1191,7 @@ export function SettingsClient({ user }: { user: SettingsUser }) {
             required={user.isPrivileged}
             username={savedUsername}
             recoveryCodesRemaining={user.recoveryCodesRemaining}
+            hasPassword={user.hasPassword}
           />
         </Section>
 

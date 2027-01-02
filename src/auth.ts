@@ -18,6 +18,11 @@ import {
 import { isSessionVersionStale } from "@/lib/session-revocation";
 import { queueAccountLockedNotice } from "@/lib/email/account-locked";
 import { verifyTwoFactorLogin } from "@/lib/two-factor";
+import {
+  consumeOAuthTwoFactorChallenge,
+  findPendingOAuthTwoFactorChallenge,
+  issueOAuthTwoFactorChallenge,
+} from "@/lib/two-factor-challenge";
 import bcrypt from "bcrypt";
 
 const googleOAuthConfigured = Boolean(
@@ -30,6 +35,10 @@ class TwoFactorRequiredError extends CredentialsSignin {
 
 class TwoFactorRateLimitedError extends CredentialsSignin {
   code = "2fa_rate_limited";
+}
+
+class OAuthChallengeExpiredError extends CredentialsSignin {
+  code = "oauth_challenge_expired";
 }
 
 // Valid bcrypt hash (cost 12) of a throwaway string. Compared against when
@@ -124,7 +133,59 @@ const credentialsProvider = Credentials({
   },
 });
 
-const providers: Provider[] = [credentialsProvider];
+// Exchanges the short-lived ticket issued by the Google callback for a
+// session once the user proves possession of the second factor. The ticket is
+// only created after Google verified the account, so it is proof of the first
+// factor; TOTP enforcement (rate limits, one-shot codes and recovery codes)
+// reuses the same helper as the password flow.
+const oauthTwoFactorProvider = Credentials({
+  id: "oauth-2fa",
+  name: "oauth-2fa",
+  credentials: {
+    challenge: { label: "Challenge", type: "text" },
+    otp: { label: "Authentication code", type: "text" },
+  },
+  async authorize(credentials) {
+    const challengeToken = credentials?.challenge as string | undefined;
+    const otp = (credentials?.otp as string | undefined)?.trim();
+    if (!challengeToken || !otp) return null;
+
+    const pending = await findPendingOAuthTwoFactorChallenge(challengeToken);
+    if (!pending) throw new OAuthChallengeExpiredError();
+
+    const user = await prisma.user.findUnique({
+      where: { id: pending.userId },
+    });
+    if (!user || !user.twoFactorEnabled || !user.twoFactorSecret) {
+      throw new OAuthChallengeExpiredError();
+    }
+
+    const result = await verifyTwoFactorLogin(
+      user.id,
+      user.twoFactorSecret,
+      otp,
+    );
+    if (result === "rate-limited") throw new TwoFactorRateLimitedError();
+    if (result !== "ok") throw new CredentialsSignin();
+
+    // A code already verified cannot be reused to claim a second session.
+    if (!(await consumeOAuthTwoFactorChallenge(pending.id))) {
+      throw new OAuthChallengeExpiredError();
+    }
+
+    return {
+      id: user.id,
+      name: user.username,
+      email: user.email,
+      image: user.image ?? generatedAvatarUrl(user.username ?? user.email),
+      role: user.role,
+      emailConfirmed: Boolean(user.emailVerified),
+      sessionVersion: user.sessionVersion,
+    };
+  },
+});
+
+const providers: Provider[] = [credentialsProvider, oauthTwoFactorProvider];
 
 // The Google access/refresh/id tokens are dead weight: the session strategy is
 // JWT and the app never calls Google APIs on the user's behalf. Persisting
@@ -216,11 +277,19 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
 
       const matches = await prisma.user.findMany({
         where: { OR: or },
-        select: { twoFactorEnabled: true },
+        select: { id: true, email: true, twoFactorEnabled: true },
       });
 
-      // TOTP is not implemented for the OAuth redirect flow yet. Blocking is
-      // safer than creating a session that would skip the second factor.
+      // Only a Google account that is actually linked to an app user (the
+      // adapter resolved user.id for it) may start the TOTP challenge.
+      const linked = matches.find((match) => match.id === user?.id);
+      if (linked?.twoFactorEnabled) {
+        const { token } = await issueOAuthTwoFactorChallenge(linked.id);
+        return `/login?oauth2fa=${encodeURIComponent(token)}`;
+      }
+
+      // A password account sharing the address is not linked automatically;
+      // it is checked so 2FA cannot be bypassed through the OAuth redirect.
       if (matches.some((match) => match.twoFactorEnabled)) {
         return "/login?error=oauth_2fa";
       }

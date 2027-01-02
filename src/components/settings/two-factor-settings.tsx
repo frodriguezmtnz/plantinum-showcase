@@ -42,11 +42,13 @@ export function TwoFactorSettings({
   required,
   username,
   recoveryCodesRemaining,
+  hasPassword,
 }: {
   enabled: boolean;
   required: boolean;
   username: string;
   recoveryCodesRemaining: number;
+  hasPassword: boolean;
 }) {
   const { toast } = useToast();
   const [mode, setMode] = useState<Mode>('idle');
@@ -142,7 +144,9 @@ export function TwoFactorSettings({
 
   useAutoSubmitTotp({
     value: code,
-    enabled: (mode === 'disable' || mode === 'regenerate') && password !== '',
+    enabled:
+      (mode === 'disable' || mode === 'regenerate') &&
+      (!hasPassword || password !== ''),
     pending: isPending,
     onSubmit: () => (mode === 'disable' ? handleDisable() : handleRegenerate()),
   });
@@ -293,19 +297,25 @@ export function TwoFactorSettings({
     return (
       <div className="max-w-md space-y-4">
         <p className="text-sm text-muted-foreground">
-          {isDisable
-            ? 'Confirm with your password and a current code from your authenticator or a recovery code.'
-            : 'Confirm with your password and a current code from your authenticator or a recovery code. Your current codes will stop working.'}
+          {hasPassword
+            ? isDisable
+              ? 'Confirm with your password and a current code from your authenticator or a recovery code.'
+              : 'Confirm with your password and a current code from your authenticator or a recovery code. Your current codes will stop working.'
+            : isDisable
+              ? 'Confirm with a current code from your authenticator or a recovery code.'
+              : 'Confirm with a current code from your authenticator or a recovery code. Your current codes will stop working.'}
         </p>
-        <div className="space-y-2">
-          <Label htmlFor="two-factor-password">Current password</Label>
-          <PasswordInput
-            id="two-factor-password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            autoComplete="current-password"
-          />
-        </div>
+        {hasPassword && (
+          <div className="space-y-2">
+            <Label htmlFor="two-factor-password">Current password</Label>
+            <PasswordInput
+              id="two-factor-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              autoComplete="current-password"
+            />
+          </div>
+        )}
         <div className="space-y-2">
           <Label htmlFor="two-factor-confirm-code">
             Authenticator or recovery code
@@ -336,7 +346,9 @@ export function TwoFactorSettings({
             type="button"
             variant={isDisable ? 'destructive' : 'default'}
             onClick={isDisable ? handleDisable : handleRegenerate}
-            disabled={isPending || !password || !isTwoFactorCode(code)}
+            disabled={
+              isPending || (hasPassword && !password) || !isTwoFactorCode(code)
+            }
           >
             {isPending ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -372,7 +384,9 @@ export function TwoFactorSettings({
             Off
           </span>
           <p className="text-sm text-muted-foreground">
-            Add a second step after your password with an authenticator app.
+            {hasPassword
+              ? 'Add a second step after your password with an authenticator app.'
+              : 'Add a second step after your Google sign-in with an authenticator app.'}
           </p>
         </div>
         {mode === 'idle' && (
@@ -383,21 +397,29 @@ export function TwoFactorSettings({
         )}
         {mode === 'setup' && !setup && (
           <div className="max-w-md space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="two-factor-password">Current password</Label>
-              <PasswordInput
-                id="two-factor-password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                autoComplete="current-password"
-              />
-            </div>
+            {hasPassword ? (
+              <div className="space-y-2">
+                <Label htmlFor="two-factor-password">Current password</Label>
+                <PasswordInput
+                  id="two-factor-password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  autoComplete="current-password"
+                />
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Your account signs in with Google, so there is no password to
+                confirm. We&apos;ll show you the QR code next; after that, your
+                Google sign-in will ask for an authenticator code.
+              </p>
+            )}
             {error && <p className="text-sm text-destructive">{error}</p>}
             <div className="flex flex-wrap gap-2">
               <Button
                 type="button"
                 onClick={handleBeginSetup}
-                disabled={isPending || !password}
+                disabled={isPending || (hasPassword && !password)}
               >
                 {isPending && <Loader2 className="h-4 w-4 animate-spin" />}
                 Continue
@@ -423,7 +445,9 @@ export function TwoFactorSettings({
           On
         </span>
         <p className="text-sm text-muted-foreground">
-          Your password is followed by a code from your authenticator app.
+          {hasPassword
+            ? 'Your password is followed by a code from your authenticator app.'
+            : 'Your Google sign-in is followed by a code from your authenticator app.'}
         </p>
       </div>
       <div

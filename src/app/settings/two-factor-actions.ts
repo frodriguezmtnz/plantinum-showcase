@@ -47,9 +47,21 @@ async function verifyCurrentPassword(
 ): Promise<boolean> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { passwordHash: true },
+    select: {
+      passwordHash: true,
+      accounts: {
+        where: { provider: 'google' },
+        select: { provider: true },
+        take: 1,
+      },
+    },
   });
-  if (!user?.passwordHash) return true;
+  if (!user) return false;
+  if (!user.passwordHash) {
+    // Google-only accounts have no password: the signed-in session plus the
+    // authenticator code checked by the caller is the step-up.
+    return user.accounts.length > 0;
+  }
   return bcrypt.compare(password, user.passwordHash);
 }
 
@@ -75,20 +87,28 @@ export async function beginTwoFactorSetup(
       email: true,
       twoFactorEnabled: true,
       passwordHash: true,
+      accounts: {
+        where: { provider: 'google' },
+        select: { provider: true },
+        take: 1,
+      },
     },
   });
   if (!user) return { success: false, error: 'Your account could not be found.' };
   if (user.twoFactorEnabled) {
     return { success: false, error: 'Two-factor authentication is already on.' };
   }
-  if (!user.passwordHash) {
+  if (user.passwordHash) {
+    if (!(await bcrypt.compare(password, user.passwordHash))) {
+      return { success: false, error: 'Your current password is incorrect.' };
+    }
+  } else if (user.accounts.length === 0) {
+    // A passwordless account can only enable 2FA when it signs in through
+    // Google; there is no other first factor to fall back on.
     return {
       success: false,
       error: 'Set a password on this account before enabling two-factor authentication.',
     };
-  }
-  if (!(await bcrypt.compare(password, user.passwordHash))) {
-    return { success: false, error: 'Your current password is incorrect.' };
   }
 
   try {
