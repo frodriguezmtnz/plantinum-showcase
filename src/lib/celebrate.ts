@@ -76,6 +76,57 @@ export async function fireAccountReadyConfetti(): Promise<void> {
 }
 
 /**
+ * Confetti for the first time a profile finally checks all three steps
+ * (avatar, bio, trophy profile link) on Settings. Fired once per completion,
+ * next to the "Profile saved" toast, with the same palette and motion guards.
+ */
+export async function fireProfileCompleteConfetti(): Promise<void> {
+  if (!shouldCelebrate()) return;
+
+  try {
+    const { default: confetti } = await import('canvas-confetti');
+    const common = {
+      colors: brandColors(),
+      disableForReducedMotion: true,
+      zIndex: 60,
+      ticks: 230,
+    };
+
+    void confetti({
+      ...common,
+      particleCount: 100,
+      spread: 85,
+      startVelocity: 42,
+      scalar: 0.95,
+      origin: { x: 0.5, y: 0.4 },
+    });
+
+    window.setTimeout(() => {
+      void confetti({
+        ...common,
+        particleCount: 50,
+        spread: 65,
+        startVelocity: 34,
+        angle: 60,
+        scalar: 0.8,
+        origin: { x: 0.18, y: 0.55 },
+      });
+      void confetti({
+        ...common,
+        particleCount: 50,
+        spread: 65,
+        startVelocity: 34,
+        angle: 120,
+        scalar: 0.8,
+        origin: { x: 0.82, y: 0.55 },
+      });
+    }, 150);
+  } catch {
+    // Decoration only: never break the save flow over it.
+  }
+}
+
+/**
  * Confetti for a plate that just cleared the screener on the upload screen.
  * Fires from the bottom corners upwards like a trophy reveal, with the same
  * palette and motion guards as the account milestones.
