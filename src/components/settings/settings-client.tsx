@@ -34,6 +34,7 @@ import {
   updateUsername,
 } from '@/app/settings/actions';
 import { useAuth } from '@/hooks/use-auth';
+import { fireProfileCompleteConfetti } from '@/lib/celebrate';
 import { announceSessionRefresh } from '@/lib/session-events';
 import { useToast } from '@/hooks/use-toast';
 import { AvatarField } from '@/components/settings/avatar-field';
@@ -491,12 +492,26 @@ export function SettingsClient({ user }: { user: SettingsUser }) {
         provider,
         handle,
       }));
-      setBio(result.bio ?? '');
-      setSavedBio(result.bio ?? '');
+      const nextBio = result.bio ?? '';
+      const hasAvatar = Boolean(sessionUser?.image ?? user.image);
+      const wasComplete =
+        hasAvatar &&
+        Boolean(savedBio.trim()) &&
+        savedLinks.length > 0;
+      const isNowComplete =
+        hasAvatar &&
+        Boolean(nextBio.trim()) &&
+        nextLinks.length > 0;
+
+      setBio(nextBio);
+      setSavedBio(nextBio);
       setLinks(nextLinks);
       setSavedLinks(nextLinks);
 
       router.refresh();
+      if (!wasComplete && isNowComplete) {
+        void fireProfileCompleteConfetti();
+      }
       toast({
         title: 'Profile saved',
         description: 'Your bio and profile links are up to date.',
